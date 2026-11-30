@@ -136,11 +136,17 @@ function renderHistory(container, spec, decisions, current = []) {
   }
   const historyClass = spec.classes[spec.history];
   const template = historyClass?.title_template;
-  // A decision another one names in its "replaces" slot (browser_role: replaces) is a
-  // curator's earlier review: it stays in the history, marked as replaced.
+  // A curator's earlier review stays in the history, marked as replaced: any decision
+  // that is not someone's current review (from the service, which goes by who signed
+  // and when, so decisions from before #16 count too), or that a later decision names
+  // in its "replaces" slot (browser_role: replaces).
   const roleSlot = (role) => historyClass?.slots.find((s) => s.role === role)?.name;
   const [idSlot, replacesSlot] = [roleSlot("id"), roleSlot("replaces")];
-  const replaced = new Set(idSlot && replacesSlot ? decisions.map((d) => d[replacesSlot]).filter(Boolean) : []);
+  const currentIds = new Set(current.map((c) => c.decision_id));
+  const replaced = new Set([
+    ...(idSlot && current.length ? decisions.map((d) => d[idSlot]).filter((id) => !currentIds.has(id)) : []),
+    ...(replacesSlot ? decisions.map((d) => d[replacesSlot]).filter(Boolean) : []),
+  ]);
   const entered = (decision) =>
     (spec.form?.fields || [])
       .filter((field) => !isEmpty(decision[field.name]))
