@@ -59,7 +59,7 @@ def store(request: pytest.FixtureRequest, tmp_path: Path) -> DecisionStore:
 def test_a_new_store_is_empty(store: DecisionStore) -> None:
     assert store.for_record(A) == []
     assert store.since(None) == []
-    assert store.latest() == {}
+    assert store.by_record() == {}
 
 
 def test_history_is_per_record_and_oldest_first(store: DecisionStore) -> None:
@@ -76,12 +76,15 @@ def test_decisions_come_back_as_they_were_stored(store: DecisionStore) -> None:
     assert store.for_record(A, fresh=True) == [decision]
 
 
-def test_the_latest_decision_per_record_is_its_current_one(store: DecisionStore) -> None:
+def test_every_records_decisions_come_grouped_oldest_first(store: DecisionStore) -> None:
     store.append(_decision("dec_1", A, "2026-10-21T12:00:00+00:00"))
     store.append(_decision("dec_2", A, "2026-10-21T12:10:00+00:00", outcome="rejected"))
     store.append(_decision("dec_3", B, "2026-10-21T12:05:00+00:00"))
-    latest = store.latest()
-    assert {k: v["decision_id"] for k, v in latest.items()} == {A: "dec_2", B: "dec_3"}
+    grouped = store.by_record()
+    assert {k: [d["decision_id"] for d in v] for k, v in grouped.items()} == {
+        A: ["dec_1", "dec_2"],
+        B: ["dec_3"],
+    }
 
 
 def test_since_returns_only_later_decisions(store: DecisionStore) -> None:

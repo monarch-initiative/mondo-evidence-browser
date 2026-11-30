@@ -11,7 +11,7 @@ from linkml.validator import validate
 
 from mondo_evidence_browser.model import packet_version
 from mondo_evidence_browser.mondo import MondoRelease
-from mondo_evidence_browser.records import RecordBuilder
+from mondo_evidence_browser.records import RecordBuilder, review_status
 from mondo_evidence_browser.registry import Registry
 from mondo_evidence_browser.score import ScoreRule
 from mondo_evidence_browser.viewspec import SCHEMA_PATH
@@ -75,7 +75,7 @@ def test_candidates_are_statements_mondo_does_not_have(
     assert record is not None and record["mondo_membership"] == "CANDIDATE"
 
 
-def test_review_status_follows_the_latest_decision(
+def test_review_status_comes_from_the_decisions(
     builder: RecordBuilder, raw_by_id: dict[str, dict[str, Any]]
 ) -> None:
     raw = raw_by_id[PACKET]
@@ -84,11 +84,44 @@ def test_review_status_follows_the_latest_decision(
         "packet_version": packet_version(raw),
         "score": {"rule_version": "0.1.0-uncalibrated"},
     }
-    record = builder.build(raw, decision=signed)
+    record = builder.build(raw, decisions=[signed])
     assert record is not None and record["review_status"] == "accepted"
     old = {**signed, "packet_version": "v_0000000000000000"}
-    record = builder.build(raw, decision=old)
+    record = builder.build(raw, decisions=[old])
     assert record is not None and record["review_status"] == "stale"
+
+
+def _review(who: str, outcome: str, version: str = "v_1") -> dict[str, Any]:
+    return {
+        "curator": {"orcid": who},
+        "outcome": outcome,
+        "packet_version": version,
+        "score": {"rule_version": "r1"},
+    }
+
+
+@pytest.mark.parametrize(
+    ("reviews", "status"),
+    [
+        ([], "unreviewed"),
+        ([("ana", "accepted"), ("ben", "accepted")], "accepted"),
+        ([("ana", "rejected"), ("ben", "rejected")], "rejected"),
+        ([("ana", "accepted"), ("ben", "rejected")], "controversial"),
+        ([("ana", "accepted"), ("ben", "controversial")], "controversial"),
+        ([("ana", "accepted"), ("ben", "deferred")], "accepted"),
+        ([("ana", "deferred"), ("ben", "deferred")], "deferred"),
+        ([("ana", "accepted", "v_0")], "stale"),
+        ([("ana", "accepted", "v_0"), ("ben", "rejected")], "rejected"),
+        # A curator's later review replaces their earlier one.
+        ([("ana", "accepted"), ("ana", "rejected")], "rejected"),
+        ([("ana", "accepted"), ("ben", "rejected"), ("ben", "accepted")], "accepted"),
+        ([("ana", "accepted"), ("ana", "accepted", "v_0")], "stale"),
+    ],
+)
+def test_review_status_is_the_consensus_of_each_curators_current_review(
+    reviews: list[tuple[str, ...]], status: str
+) -> None:
+    assert review_status([_review(*r) for r in reviews], "v_1", "r1") == status
 
 
 def test_unscored_claim_types_have_no_value(

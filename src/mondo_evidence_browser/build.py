@@ -208,11 +208,11 @@ def build(cfg: BuildConfig) -> BuildReport:
     mondo = MondoRelease.from_obo(cfg.mondo_obo)
     builder = RecordBuilder(rule, Registry.from_dir(cfg.config_dir), mondo, cfg.as_of)
     if cfg.decisions_path is None:
-        latest: dict[str, dict[str, Any]] = {}
+        decisions: dict[str, list[dict[str, Any]]] = {}
     elif cfg.decisions_path.is_dir():  # a checkout of the decisions repository
-        latest = DirectoryDecisionStore(cfg.decisions_path).latest()
+        decisions = DirectoryDecisionStore(cfg.decisions_path).by_record()
     else:
-        latest = DecisionLog(cfg.decisions_path).latest()
+        decisions = DecisionLog(cfg.decisions_path).by_record()
     report = BuildReport()
 
     files: list[str] = []
@@ -221,7 +221,7 @@ def build(cfg: BuildConfig) -> BuildReport:
 
     def records() -> Iterator[dict[str, Any]]:
         for file_name, number, raw in _packets(cfg.store_dir):
-            record = builder.build(raw, latest.get(raw.get("id", "")))
+            record = builder.build(raw, decisions.get(raw.get("id", ""), []))
             if record is None:
                 report.skipped += 1
                 if len(report.skipped_examples) < 20:
@@ -286,7 +286,9 @@ def build(cfg: BuildConfig) -> BuildReport:
         # "" means the sign-off service serves this site itself (same origin).
         "service": {"url": cfg.service_url.rstrip("/")} if cfg.service_url is not None else None,
         # The newest sign-off in this build; the list asks the service for later ones.
-        "decisions": {"as_of": max((d["decided_at"] for d in latest.values()), default=None)},
+        "decisions": {
+            "as_of": max((h[-1]["decided_at"] for h in decisions.values()), default=None)
+        },
         "orcid": (
             {"clientId": cfg.orcid_client_id, "baseUrl": cfg.orcid_base_url.rstrip("/")}
             if cfg.orcid_client_id

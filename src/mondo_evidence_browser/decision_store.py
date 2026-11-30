@@ -29,6 +29,7 @@ from typing import Any
 import httpx
 import jwt
 
+from mondo_evidence_browser.decisions import group_by_record
 from mondo_evidence_browser.lookup import shard_of
 
 API = "https://api.github.com"
@@ -183,13 +184,9 @@ class DirectoryDecisionStore:
         decisions = (json.loads(p.read_text()) for p in self._files(self.root / "decisions"))
         return [d for d in decisions if when is None or d["decided_at"] > when]
 
-    def latest(self) -> dict[str, dict[str, Any]]:
-        """The current (latest) decision per record."""
-        latest: dict[str, dict[str, Any]] = {}
-        for path in self._files(self.root / "decisions"):
-            decision = json.loads(path.read_text())
-            latest[decision["packet_id"]] = decision  # files sort by time within a record
-        return latest
+    def by_record(self) -> dict[str, list[dict[str, Any]]]:
+        """Every record's decisions, oldest first."""
+        return group_by_record(self.since(None))
 
 
 class GitHubDecisionStore:
@@ -295,12 +292,9 @@ class GitHubDecisionStore:
             if when is None or d["decided_at"] > when
         ]
 
-    def latest(self) -> dict[str, dict[str, Any]]:
-        """The current (latest) decision per record."""
-        latest: dict[str, dict[str, Any]] = {}
-        for decision in sorted(self.since(None), key=lambda d: d["decided_at"]):
-            latest[decision["packet_id"]] = decision
-        return latest
+    def by_record(self) -> dict[str, list[dict[str, Any]]]:
+        """Every record's decisions, oldest first."""
+        return group_by_record(self.since(None))
 
     def _poll(self, when: str | None, exhaustive: bool) -> None:
         params: dict[str, Any] = {"sha": self.branch, "path": "decisions", "per_page": 100}

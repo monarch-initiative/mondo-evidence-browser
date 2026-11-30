@@ -30,7 +30,9 @@
 #                                 record version a sign-off applies to); statement_text
 #                                 (the heading when the title template cannot be filled);
 #                                 evidence
-#                                 (the section the evidence map heads); for the score:
+#                                 (the section the evidence map heads); on the history
+#                                 class: id (a sign-off's id), replaces (the earlier
+#                                 sign-off it replaces, marked so in the history); for the score:
 #                                 score, band, prior, scaling, log_odds, components, rule,
 #                                 rule_version; for
 #                                 a score component: line, kind, source, direction,
@@ -416,8 +418,9 @@ classes:
     is_a: SignOff
     description: >-
       A recorded sign-off. The decision log is append-only: decisions are never
-      edited or deleted, and the latest one per record is its current decision
-      (D-051, D-053).
+      edited or deleted (D-051, D-053). Each curator has one current review per
+      record: a later decision of theirs replaces their earlier one, and the
+      record's status is the consensus of the current reviews.
     annotations:
       browser_history: Review history
       browser_title: "Signed off by {curator.name} on {decided_at}"
@@ -425,6 +428,8 @@ classes:
       decision_id:
         identifier: true
         title: Decision
+        annotations:
+          browser_role: id
       format:
         title: Decision format
       packet_id:
@@ -455,6 +460,13 @@ classes:
         title: Decided at
         range: datetime
         required: true
+      replaces:
+        title: Replaces
+        description: >-
+          The same curator's earlier review of this record, which this one replaces
+          (one review per person per record). The earlier review stays on record.
+        annotations:
+          browser_role: replaces
 
   DecisionStatement:
     description: The statement a decision is about.

@@ -284,33 +284,30 @@ def create_service(
             history = log.for_record(record_id)
         except DecisionStoreError as error:
             return _error(503, str(error))
-        return {"decisions": history, "status": _status(history[-1] if history else None)}
+        return {"decisions": history, "status": _status(record_id, history)}
 
-    def _status(decision: dict[str, Any] | None) -> str | None:
-        """The live review status given a record's latest decision."""
-        if decision is None:
-            return None
-        found = records.get(decision["packet_id"])
-        if found is None:
+    def _status(record_id: str, history: list[dict[str, Any]]) -> str | None:
+        """The live review status given a record's decisions, oldest first."""
+        found = records.get(record_id)
+        if found is None or not history:
             return None
         return review_status(
-            decision, found["record_version"], found["inclusion_score"].get("rule_version")
+            history, found["record_version"], found["inclusion_score"].get("rule_version")
         )
 
     @app.get("/api/decisions/recent", response_model=None)
     def recent(since: str | None = None) -> JSONResponse | dict[str, Any]:
         """Live statuses of records signed off after ``since`` (the site's build)."""
         try:  # GitHub is an external system
-            decisions = log.since(since or None)
+            changed = {d["packet_id"] for d in log.since(since or None)}
+            histories = {record_id: log.for_record(record_id) for record_id in changed}
         except DecisionStoreError as error:
             return _error(503, str(error))
-        latest: dict[str, dict[str, Any]] = {}
-        for decision in sorted(decisions, key=lambda d: d["decided_at"]):
-            latest[decision["packet_id"]] = decision
         statuses = {}
-        for record_id, decision in latest.items():
-            status = _status(decision)
+        for record_id, history in histories.items():
+            status = _status(record_id, history)
             if status is not None:
+                decision = history[-1]
                 curator = decision.get("curator") or {}
                 statuses[record_id] = {
                     "status": status,

@@ -2,13 +2,13 @@
 
 A BrowserRecord (see ``schema/browser.yaml``) is the packet itself, unchanged, plus:
 its Mondo membership (the tab), claim type, sources, D-063 inclusion score with its
-components, review status from the latest sign-off, and record version. Slot names
+components, review status from the curators' sign-offs, and record version. Slot names
 here are the schema's; tests validate every record against the schema.
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date
 from typing import Any
@@ -22,25 +22,57 @@ OPEN_STATUSES = ("unreviewed", "stale", "deferred")
 """Review statuses that put a record in the curation queue (deferred: D-053)."""
 
 
+def current_reviews(decisions: Iterable[Mapping[str, Any]]) -> list[Mapping[str, Any]]:
+    """Each curator's current review of a record: their latest decision (#16).
+
+    ``decisions`` are a record's decisions, oldest first. A curator's later decision
+    replaces their earlier one; other curators' reviews stand.
+
+    >>> d = [{"curator": {"orcid": "ana"}, "outcome": "accepted"},
+    ...      {"curator": {"orcid": "ben"}, "outcome": "rejected"},
+    ...      {"curator": {"orcid": "ana"}, "outcome": "deferred"}]
+    >>> [(r["curator"]["orcid"], r["outcome"]) for r in current_reviews(d)]
+    [('ben', 'rejected'), ('ana', 'deferred')]
+    """
+    current: dict[Any, Mapping[str, Any]] = {}
+    for decision in decisions:
+        who = (decision.get("curator") or {}).get("orcid")
+        current.pop(who, None)
+        current[who] = decision
+    return list(current.values())
+
+
 def review_status(
-    decision: Mapping[str, Any] | None, version: str, rule_version: str | None
+    decisions: Iterable[Mapping[str, Any]], version: str, rule_version: str | None
 ) -> str:
-    """Workflow status given the latest sign-off on a record.
+    """Workflow status given a record's decisions: the consensus of current reviews.
 
-    A sign-off applies to one record version and one score rule version (D-048,
-    D-051); if either changed since, the sign-off is stale.
+    Each curator's current review counts once. A review applies to one record version
+    and one score rule version (D-048, D-051); one given on an earlier version is out
+    of date and does not count, and if none is current the record is stale. A deferral
+    abstains. The remaining reviews set the status when they agree; when they differ,
+    the record is controversial.
 
-    >>> review_status(None, "v_1", "r1")
+    >>> review_status([], "v_1", "r1")
     'unreviewed'
     >>> d = {"outcome": "accepted", "packet_version": "v_1", "score": {"rule_version": "r1"}}
-    >>> review_status(d, "v_1", "r1"), review_status(d, "v_2", "r1")
+    >>> review_status([d], "v_1", "r1"), review_status([d], "v_2", "r1")
     ('accepted', 'stale')
     """
-    if decision is None:
+    reviews = current_reviews(decisions)
+    if not reviews:
         return "unreviewed"
-    if decision["packet_version"] != version or decision["score"]["rule_version"] != rule_version:
+    current = [
+        r
+        for r in reviews
+        if r["packet_version"] == version and r["score"]["rule_version"] == rule_version
+    ]
+    if not current:
         return "stale"
-    return str(decision["outcome"])
+    outcomes = {str(r["outcome"]) for r in current} - {"deferred"}
+    if not outcomes:
+        return "deferred"
+    return outcomes.pop() if len(outcomes) == 1 else "controversial"
 
 
 def _drop_none(values: Mapping[str, Any]) -> dict[str, Any]:
@@ -147,9 +179,12 @@ class RecordBuilder:
     as_of: date
 
     def build(
-        self, raw: Mapping[str, Any], decision: Mapping[str, Any] | None = None
+        self, raw: Mapping[str, Any], decisions: Iterable[Mapping[str, Any]] = ()
     ) -> dict[str, Any] | None:
-        """The BrowserRecord for a packet, or None if no adapter recognises it."""
+        """The BrowserRecord for a packet, or None if no adapter recognises it.
+
+        ``decisions`` are the packet's sign-offs, oldest first.
+        """
         record = adapt(raw)
         if record is None:
             return None
@@ -165,7 +200,7 @@ class RecordBuilder:
                 "claim_type": record.claim_type,
                 "sources": list(record.sources),
                 "inclusion_score": inclusion_score(result, verdict(result, self.registry)),
-                "review_status": review_status(decision, version, result.rule_version),
+                "review_status": review_status(decisions, version, result.rule_version),
                 "record_version": version,
             }
         )
