@@ -84,8 +84,9 @@ ruff. `just test-unit` and `just test-browser` run each half on its own.
     "signed off on an older version").
   - Curators working in parallel see each other's decisions straight away, without
     waiting for a rebuild:
-    - the list shows the status of records signed off since the build ("· new"), from
-      one cached service call every 30 seconds whatever the number of curators;
+    - the list shows the up-to-date status of records signed off since the build
+      (hover for who and when), from one cached service call every 30 seconds whatever
+      the number of curators;
     - a record page always shows the live history and status;
     - a sign-off names the latest decision its page showed. If another curator has
       decided since, it is refused with who decided what, and the page shows their

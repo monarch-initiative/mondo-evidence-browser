@@ -523,16 +523,17 @@ export function columnCell(spec, column, value) {
 
 // Show the status of records signed off since this build in the rows on screen
 // (tr[data-key] > td[data-column]). It runs when the service answers, so a slow or
-// sleeping service never holds up a table.
+// sleeping service never holds up a table. The status reads like any other, with no
+// "new" mark (#20); hovering says who signed off and when.
 export function applyLive(container, spec, live) {
   const column = spec.columns.find((c) => c.name === spec.status);
   if (!column) return;
   for (const [key, recent] of Object.entries(live)) {
     const td = container.querySelector(`tr[data-key="${CSS.escape(key)}"] td[data-column="${CSS.escape(column.name)}"]`);
     if (!td) continue;
-    td.replaceChildren(el("span", {}, columnCell(spec, column, recent.status), el("span", { class: "live-mark" }, " · new")));
+    td.replaceChildren(columnCell(spec, column, recent.status));
     td.dataset.live = "true";
-    td.title = `Signed off by ${recent.curator} at ${recent.decided_at}, after this build`;
+    td.title = `Signed off by ${recent.curator} at ${readableTime(recent.decided_at)}`;
   }
 }
 

@@ -216,7 +216,6 @@ button.link:hover { text-decoration: underline; }
 .badge-rejected { background: var(--neg-soft); color: var(--neg); }
 .badge-stale, .badge-controversial, .badge-candidate { background: var(--warn-soft); color: var(--warn-ink); }
 .badge-deferred { background: var(--accent-soft); color: var(--accent); }
-.live-mark { font-size: 0.75rem; font-weight: 600; color: var(--accent); white-space: nowrap; }
 
 .meter { display: inline-flex; align-items: center; gap: 10px; }
 .meter-track { position: relative; width: 64px; height: 6px; background: var(--chip); border-radius: 999px; }
@@ -255,7 +254,6 @@ th[aria-sort="ascending"] button.sort, th[aria-sort="descending"] button.sort { 
 .records td.view-cell.actions-cell { width: auto; }
 .records td.view-cell .quick-actions { margin-top: 6px; }
 a.view-evidence { font-weight: 600; font-size: 0.85rem; line-height: 1.25; display: inline-block; }
-td[data-live] .badge { box-shadow: 0 0 0 2px var(--accent-soft); }
 /* Short values (scores, identifiers, badges) stay on one line; text wraps at spaces. */
 .records td.f-score, .records td.k-curie, .records td.f-curie, .records td.k-number,
 .records td.k-integer, .records td.f-badge, .records td.k-enum { white-space: nowrap; }
