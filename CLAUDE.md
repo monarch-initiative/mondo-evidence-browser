@@ -47,6 +47,9 @@ when interfacing with external systems (ORCID, the network, untrusted tokens).
 - **The build refuses bad data:** duplicate or colliding record ids fail it, and claim
   types the Mondo comparison can't answer are marked NOT_CHECKED, never guessed.
 - **README "Changing things"** lists where each kind of change goes; keep it current.
+- **SPEC.md** keeps curators' and maintainers' instructions word for word. Never edit
+  the quoted text; when an issue or PR changes where an instruction stands, update its
+  status table.
 - **Decisions are append-only** and each one records the record version and score
   rule version it was given on. Locally they go to a JSONL log (`decisions.py`); when
   deployed, the stateless service commits one file per decision to a GitHub repo

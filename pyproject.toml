@@ -77,9 +77,11 @@ select = ["E", "F", "I", "UP", "B", "SIM"]
 
 # Ref.: https://github.com/codespell-project/codespell
 [tool.codespell]
-skip = ["LICENSE", "pyproject.toml", "uv.lock", "tests/fixtures/*"]
+# SPEC.md quotes instructions word for word, typos included.
+skip = ["LICENSE", "pyproject.toml", "uv.lock", "tests/fixtures/*", "SPEC.md"]
 quiet-level = 3
 
 # Ref.: https://github.com/crate-ci/typos (spell checker)
 [tool.typos.files]
-extend-exclude = ["LICENSE", "uv.lock", "pyproject.toml", "tests/fixtures/*"]
+# SPEC.md quotes instructions word for word, typos included.
+extend-exclude = ["LICENSE", "uv.lock", "pyproject.toml", "tests/fixtures/*", "SPEC.md"]

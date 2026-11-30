@@ -10,6 +10,9 @@ The requirements (*Mondo evidence, provenance and confidence requirements*) and 
 schemas are still moving. Everything the browser shows comes from one LinkML schema, so
 a schema change means rebuilding, not editing UI code.
 
+[SPEC.md](SPEC.md) holds the instructions the browser is built from (curator feedback
+and proposals, word for word) and where each one stands.
+
 ## Quick start
 
 ```bash
