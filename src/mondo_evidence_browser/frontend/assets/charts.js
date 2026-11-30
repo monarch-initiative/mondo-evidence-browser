@@ -2,7 +2,7 @@
 // line for the maths, and a map of where the evidence comes from. Like the rest of the
 // front end they know no slot by name: they read slots by browser_role (see the schema).
 
-import { el, getPath, isEmpty, renderScalar, slotAtPath } from "./render.js";
+import { el, getPath, isEmpty, renderExplainer, renderScalar, slotAtPath } from "./render.js";
 
 function roleOf(cls, role) {
   return cls?.slots.find((s) => s.role === role)?.name;
@@ -28,6 +28,57 @@ function sourceName(spec, id) {
 function tone(middle) {
   const size = Math.abs(middle) < 0.2 ? 0 : Math.abs(middle) < 0.7 ? 1 : 2;
   return size === 0 ? "tone-0" : `tone-${middle > 0 ? "pos" : "neg"}-${size}`;
+}
+
+// The list page's guide to the score, opened from the ⓘ on the score column (#19): what
+// the numbers mean in plain words, then the full explanation of how the score is
+// calculated, folded. The scale is the record page's gauge track, so the colours mean
+// the same on both pages; below it, one card per band of the rule, strongest first
+// (shown left to right from -1 to +1 on a wide screen).
+export function scoreGuide(spec, className, ruleNote, uncalibrated, onClose) {
+  const bands = spec.score_bands || []; // strongest first
+  const number = (n) => (n > 0 ? "+" : "") + String(n).replace("-", "−");
+  const upper = (i) => (i === 0 ? null : bands[i - 1].min);
+  const middle = (band, i) => (band.min + (upper(i) ?? 1)) / 2;
+  const scale = [...bands].reverse().map((band) => {
+    const i = bands.indexOf(band);
+    return el("span", { class: `gauge-band ${tone(middle(band, i))}`, style: `flex: ${(upper(i) ?? 1) - band.min}` });
+  });
+  const cards = bands.map((band, i) => {
+    const range = upper(i) === null ? `${number(band.min)} and above` : `${number(band.min)} to ${number(upper(i))}`;
+    return el(
+      "li",
+      { class: "score-band" },
+      el("span", { class: `swatch ${tone(middle(band, i))}`, "aria-hidden": "true" }),
+      el("span", { class: "band-range" }, range),
+      el("span", { class: "visually-hidden" }, ": "),
+      el("span", { class: "band-label" }, band.label),
+    );
+  });
+  const close = el("button", { type: "button", class: "close", "aria-label": "Close the score guide", title: "Close" }, "×");
+  close.addEventListener("click", onClose);
+  return el(
+    "section",
+    { class: "score-guide panel", "aria-labelledby": "score-guide-title" },
+    el("div", { class: "score-guide-head" }, el("h2", { id: "score-guide-title" }, "How to read the score"), close),
+    el(
+      "p",
+      { class: "score-guide-intro" },
+      "Each score sums up the evidence for a statement, from −1 (the evidence disputes it) " +
+        "to +1 (it supports it). Around 0, the evidence is thin or mixed.",
+    ),
+    bands.length
+      ? el(
+          "div",
+          { class: "score-scale" },
+          el("div", { class: "gauge-track", "aria-hidden": "true" }, scale),
+          el("div", { class: "gauge-ends", "aria-hidden": "true" }, el("span", {}, "−1 disputed"), el("span", {}, "0"), el("span", {}, "+1 supported")),
+          el("ol", { class: "score-bands" }, cards),
+        )
+      : null,
+    uncalibrated ? el("p", { class: "note warn" }, "These bands are placeholders until the score is calibrated (D-063).") : null,
+    renderExplainer(spec, className, ruleNote),
+  );
 }
 
 // The score on a -1 .. +1 scale shaded by the rule's bands, marked where it sits.
