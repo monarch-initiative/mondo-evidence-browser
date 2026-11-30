@@ -474,7 +474,9 @@ def test_a_narrow_search_can_be_sorted_by_any_column(page: Page, big_site: Site)
     assert _row_keys(page) == expected[:50]
 
 
-def _sign_via_api(site: Site, record_id: str, outcome: str) -> dict[str, object]:
+def _sign_via_api(
+    site: Site, record_id: str, outcome: str, token: str | None = None
+) -> dict[str, object]:
     """Another curator's sign-off, made through the service while this page is open."""
     import httpx
 
@@ -488,7 +490,7 @@ def _sign_via_api(site: Site, record_id: str, outcome: str) -> dict[str, object]
             "seen_decision": history[-1]["decision_id"] if history else None,
             "values": {"outcome": outcome},
         },
-        headers={"Authorization": f"Bearer {id_token()}"},
+        headers={"Authorization": f"Bearer {token or id_token()}"},
     )
     assert response.status_code == 201, response.text
     decision: dict[str, object] = response.json()["decision"]
@@ -531,12 +533,12 @@ def test_a_decision_made_while_the_record_is_open_is_shown_before_signing(
     message = page.locator(".form-message")
     expect(message).to_contain_text("deferred this record")
     expect(message).to_have_class(re.compile("error"))
-    expect(page.locator("#history li")).to_have_count(1)
+    expect(page.locator("#history li.decision")).to_have_count(1)
     expect(page.locator('dd[data-column="review_status"]')).to_contain_text("Deferred")
     # Having seen it, the curator can add their own decision on top.
     form.get_by_role("button", name="Record sign-off").click()
     expect(message).to_have_text("Sign-off recorded.")
-    expect(page.locator("#history li")).to_have_count(2)
+    expect(page.locator("#history li.decision")).to_have_count(2)
     expect(page.locator('dd[data-column="review_status"]')).to_contain_text("Accepted")
 
 
@@ -554,6 +556,23 @@ def test_a_replaced_review_stays_in_the_history_marked_as_replaced(page: Page, s
     expect(entries.nth(1).locator(".replaced-mark")).to_have_text("Replaced by a later review")
     expect(entries.nth(0).locator(".replaced-mark")).to_have_count(0)
     expect(page.locator('dd[data-column="review_status"]')).to_contain_text("Rejected")
+
+
+def test_the_record_page_sums_up_each_curators_current_review(page: Page, site: Site) -> None:
+    """With several reviewers, who currently says what, above the full history."""
+    key = _unreviewed_key(page, site, skip={PACKET})
+    sandbox = id_token(sub="0009-0001-1754-9409", given_name="Sandbox", family_name="Curator")
+    _sign_via_api(site, key, "rejected")
+    _sign_via_api(site, key, "accepted")  # Josiah Carberry changes his mind
+    _sign_via_api(site, key, "rejected", token=sandbox)
+    page.goto(f"{site.url}/record.html?id={key}")
+    summary = page.locator("#history .current-reviews")
+    expect(summary.locator("h3")).to_have_text("Current reviews")
+    expect(summary.locator("li")).to_have_text(
+        ["Agree (1): Josiah Carberry", "Disagree (1): Sandbox Curator"]
+    )
+    expect(page.locator("#history li.decision")).to_have_count(3)
+    expect(page.locator('dd[data-column="review_status"]')).to_contain_text("Controversial")
 
 
 def test_the_first_page_shows_without_reading_the_database(page: Page, site: Site) -> None:

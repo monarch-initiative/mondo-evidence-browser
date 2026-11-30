@@ -51,6 +51,7 @@ CLASS_ANNOTATIONS = {
     "browser_title",
     "browser_overlay",
     "browser_renderer",
+    "browser_reviewer",
 }
 ENUM_VALUE_ANNOTATIONS = {"browser_meaning"}
 
@@ -157,6 +158,7 @@ class _Builder:
             "title": cls.title or name,
             "title_template": ann.get("browser_title"),
             "renderer": ann.get("browser_renderer"),
+            "reviewer_template": ann.get("browser_reviewer"),
             "description": cls.description,
             "ancestors": list(self.sv.class_ancestors(name))[1:],
             "slots": [self.slot_entry(s) for s in self.sv.class_induced_slots(name)],
