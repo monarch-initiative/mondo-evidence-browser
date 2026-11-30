@@ -103,7 +103,13 @@ function renderHistory(container, spec, decisions) {
     container.append(el("p", { class: "muted" }, "No sign-offs yet."));
     return;
   }
-  const template = spec.classes[spec.history]?.title_template;
+  const historyClass = spec.classes[spec.history];
+  const template = historyClass?.title_template;
+  // A decision another one names in its "replaces" slot (browser_role: replaces) is a
+  // curator's earlier review: it stays in the history, marked as replaced.
+  const roleSlot = (role) => historyClass?.slots.find((s) => s.role === role)?.name;
+  const [idSlot, replacesSlot] = [roleSlot("id"), roleSlot("replaces")];
+  const replaced = new Set(idSlot && replacesSlot ? decisions.map((d) => d[replacesSlot]).filter(Boolean) : []);
   const entered = (decision) =>
     (spec.form?.fields || [])
       .filter((field) => !isEmpty(decision[field.name]))
@@ -117,8 +123,9 @@ function renderHistory(container, spec, decisions) {
       [...decisions].reverse().map((d) =>
         el(
           "li",
-          { class: "decision" },
+          { class: replaced.has(d[idSlot]) ? "decision replaced" : "decision" },
           template ? el("p", { class: "decision-title" }, fillTemplate(template, d)) : null,
+          replaced.has(d[idSlot]) ? el("p", { class: "replaced-mark" }, "Replaced by a later review") : null,
           el("dl", { class: "summary compact" }, entered(d)),
           el("details", { class: "more" }, el("summary", {}, "Full decision"), renderObject(spec, spec.history, d)),
         ),

@@ -540,6 +540,22 @@ def test_a_decision_made_while_the_record_is_open_is_shown_before_signing(
     expect(page.locator('dd[data-column="review_status"]')).to_contain_text("Accepted")
 
 
+def test_a_replaced_review_stays_in_the_history_marked_as_replaced(page: Page, site: Site) -> None:
+    """One review per person per record (#16): a change of mind replaces the review."""
+    key = _unreviewed_key(page, site, skip={PACKET})
+    first = _sign_via_api(site, key, "accepted")
+    second = _sign_via_api(site, key, "rejected")
+    assert second["replaces"] == first["decision_id"]
+    page.goto(f"{site.url}/record.html?id={key}")
+    entries = page.locator("#history li.decision")
+    expect(entries).to_have_count(2)  # newest first
+    expect(entries.nth(0)).not_to_have_class(re.compile("replaced"))
+    expect(entries.nth(1)).to_have_class(re.compile("replaced"))
+    expect(entries.nth(1).locator(".replaced-mark")).to_have_text("Replaced by a later review")
+    expect(entries.nth(0).locator(".replaced-mark")).to_have_count(0)
+    expect(page.locator('dd[data-column="review_status"]')).to_contain_text("Rejected")
+
+
 def test_the_first_page_shows_without_reading_the_database(page: Page, site: Site) -> None:
     """The default view comes from first-page.json, so it is instant on any data host."""
     # What the database gives for the default view: the default tab by score rank.

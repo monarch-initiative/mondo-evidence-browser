@@ -94,8 +94,8 @@ def test_directory_store_reads_a_checkout_of_the_decisions_repo(tmp_path: Path) 
     store.append(_decision("dec_a", "2026-10-21T12:00:00+00:00", "rejected"))
     assert (tmp_path / decision_path(_decision("dec_a", "2026-10-21T12:00:00+00:00"))).is_file()
     assert [d["decision_id"] for d in store.for_record(PACKET)] == ["dec_a", "dec_b"]
-    assert store.latest()[PACKET]["decision_id"] == "dec_b"
-    assert DirectoryDecisionStore(tmp_path / "empty").latest() == {}
+    assert [d["decision_id"] for d in store.by_record()[PACKET]] == ["dec_a", "dec_b"]
+    assert DirectoryDecisionStore(tmp_path / "empty").by_record() == {}
 
 
 OTHER = "pkt_e27a7e05d319"

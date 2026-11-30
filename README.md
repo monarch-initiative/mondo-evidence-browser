@@ -73,6 +73,12 @@ ruff. `just test-unit` and `just test-browser` run each half on its own.
   - Each sign-off records the record version, score and rule version on screen
     (D-048, D-051). A later change to any of them sends the record back to the queue
     as "signed off on an older version".
+  - Each curator has one review per record. Signing off again replaces their earlier
+    review, which stays in the history marked as replaced; other curators keep their
+    own reviews. The record's status is the consensus of the current reviews: if they
+    agree, that outcome; if they differ, Controversial. A deferral abstains, and a
+    review of an older version does not count (if none is current, the record is
+    "signed off on an older version").
   - Curators working in parallel see each other's decisions straight away, without
     waiting for a rebuild:
     - the list shows the status of records signed off since the build ("· new"), from

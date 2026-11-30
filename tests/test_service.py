@@ -93,9 +93,12 @@ def test_decisions_are_valid_against_the_schema(client: TestClient) -> None:
 
     from mondo_evidence_browser.viewspec import SCHEMA_PATH
 
-    decision = _post(client, _body(client)).json()["decision"]
-    report = validate(decision, str(SCHEMA_PATH), "Decision")
-    assert not report.results, [r.message for r in report.results]
+    first = _post(client, _body(client)).json()["decision"]
+    body = {**_body(client, outcome="rejected"), "seen_decision": first["decision_id"]}
+    replacing = _post(client, body).json()["decision"]
+    for decision in (first, replacing):
+        report = validate(decision, str(SCHEMA_PATH), "Decision")
+        assert not report.results, [r.message for r in report.results]
 
 
 @pytest.mark.parametrize(
@@ -429,6 +432,49 @@ def test_recent_decisions_give_live_statuses_for_the_list(client: TestClient) ->
     assert client.get("/api/decisions/recent", params={"since": decided_at}).json() == {
         "statuses": {}
     }
+
+
+SANDBOX_CURATOR = "0009-0001-1754-9409"
+
+
+def _history(client: TestClient) -> dict[str, Any]:
+    return dict(client.get(f"/api/records/{PACKET}/decisions").json())
+
+
+def test_a_curators_new_review_replaces_their_earlier_one(client: TestClient) -> None:
+    """One review per person per record (#16): changing your mind replaces your review."""
+    first = _post(client, _body(client)).json()["decision"]
+    assert "replaces" not in first
+    second = _post(
+        client, {**_body(client, outcome="rejected"), "seen_decision": first["decision_id"]}
+    ).json()["decision"]
+    assert second["replaces"] == first["decision_id"]
+    history = _history(client)
+    # The earlier review stays on record; only the current one counts.
+    assert [d["decision_id"] for d in history["decisions"]] == [
+        first["decision_id"],
+        second["decision_id"],
+    ]
+    assert history["status"] == "rejected"
+
+
+def test_reviews_by_different_curators_combine_into_the_status(client: TestClient) -> None:
+    """Agreeing curators set the status; disagreeing ones make the record controversial."""
+    ana = _post(client, _body(client)).json()["decision"]
+    other = id_token(sub=SANDBOX_CURATOR, given_name="Sandbox", family_name="Curator")
+    body = {**_body(client, outcome="rejected"), "seen_decision": ana["decision_id"]}
+    ben = _post(client, body, token=other).json()["decision"]
+    assert "replaces" not in ben  # a different person's review replaces nothing
+    assert _history(client)["status"] == "controversial"
+    assert client.get("/api/decisions/recent").json()["statuses"][PACKET]["status"] == (
+        "controversial"
+    )
+    body = {**_body(client), "seen_decision": ben["decision_id"]}
+    agreed = _post(client, body, token=other).json()["decision"]
+    assert agreed["replaces"] == ben["decision_id"]
+    assert _history(client)["status"] == "accepted"
+    record = client.get(f"/api/records/{PACKET}").json()["record"]
+    assert record["review_status"] == "accepted"
 
 
 def test_github_app_settings_come_from_the_environment() -> None:

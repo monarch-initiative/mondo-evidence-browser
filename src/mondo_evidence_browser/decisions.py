@@ -7,8 +7,9 @@ the record version and the score with its rule version. Recorded sign-offs are
 come from the view spec, so a field added to the schema flows through unchanged.
 
 The decision log is an append-only JSONL file: decisions are never edited or
-deleted, rejected claims stay on record, and the latest decision for a record is its
-current one.
+deleted, rejected claims stay on record. Each curator has one current review per
+record: a later decision of theirs replaces (and names) their earlier one, and the
+record's status is the consensus of the current reviews (``records.review_status``).
 """
 
 from __future__ import annotations
@@ -17,7 +18,7 @@ import json
 import os
 import secrets
 import threading
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -91,9 +92,25 @@ class DecisionLog:
         """Decisions made after ``when`` (an ISO time; None for all), oldest first."""
         return [d for d in self if when is None or d["decided_at"] > when]
 
-    def latest(self) -> dict[str, dict[str, Any]]:
-        """The current (latest) decision per record."""
-        return {d["packet_id"]: d for d in self}
+    def by_record(self) -> dict[str, list[dict[str, Any]]]:
+        """Every record's decisions, oldest first."""
+        return group_by_record(self)
+
+
+def group_by_record(decisions: Iterable[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+    """Decisions grouped by record, each record's oldest first.
+
+    >>> grouped = group_by_record([
+    ...     {"packet_id": "a", "decided_at": "2026-10-21T12:10:00+00:00"},
+    ...     {"packet_id": "b", "decided_at": "2026-10-21T12:05:00+00:00"},
+    ...     {"packet_id": "a", "decided_at": "2026-10-21T12:00:00+00:00"}])
+    >>> {k: [d["decided_at"][11:16] for d in v] for k, v in grouped.items()}
+    {'a': ['12:00', '12:10'], 'b': ['12:05']}
+    """
+    grouped: dict[str, list[dict[str, Any]]] = {}
+    for decision in sorted(decisions, key=lambda d: d["decided_at"]):
+        grouped.setdefault(decision["packet_id"], []).append(decision)
+    return grouped
 
 
 def check_form(form: Mapping[str, Any], values: Mapping[str, Any]) -> str | None:
@@ -149,8 +166,8 @@ class DecisionStore(Protocol):
         """Decisions made after ``when`` (an ISO time; None for all)."""
         ...
 
-    def latest(self) -> dict[str, dict[str, Any]]:
-        """The current (latest) decision per record."""
+    def by_record(self) -> dict[str, list[dict[str, Any]]]:
+        """Every record's decisions, oldest first."""
         ...
 
 
@@ -179,6 +196,9 @@ def sign_off(
     ``seen_version`` and ``seen_rule_version`` are what the curator was looking at. If
     the record or its score changed since, the sign-off is refused: a curator must
     never sign off evidence they have not seen (D-051).
+
+    A curator has one current review per record: if they reviewed it before, the new
+    decision ``replaces`` their earlier one, which stays on record.
 
     ``seen_decision`` is the latest decision on the record the curator saw (None if
     none). If another curator has decided since, the sign-off is refused too, so that
@@ -231,6 +251,7 @@ def sign_off(
             "opened it. Read their decision below, then sign off again if you still want to.",
         )
     statement = record.get("statement") or {}
+    earlier = [d for d in history if (d.get("curator") or {}).get("orcid") == orcid]
     decision: dict[str, Any] = {
         "format": DECISION_FORMAT,
         "decision_id": f"dec_{secrets.token_hex(8)}",
@@ -255,8 +276,12 @@ def sign_off(
         },
         "decided_at": now.isoformat(),
     }
+    if earlier:  # one review per person per record (#16): this one replaces theirs
+        decision["replaces"] = earlier[-1]["decision_id"]
     decision["curator"] = {k: v for k, v in decision["curator"].items() if v is not None}
     log.append(decision)
-    status = review_status(decision, record["record_version"], score.get("rule_version"))
+    status = review_status(
+        [*history, decision], record["record_version"], score.get("rule_version")
+    )
     records.note_status(record, status)
     return decision
