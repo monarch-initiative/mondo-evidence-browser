@@ -3,8 +3,9 @@
 
 import { currentUser, renderWho } from "./auth.js";
 import { getRecord, ident, loadJSON, loadSite, openDb, readMeta, siteUrl } from "./db.js";
-import { applyLive, columnCell, el, viewEvidenceCell, viewEvidenceHeader, enumEntry, readableTime, renderExplainer, renderPreview, slotTitle } from "./render.js";
+import { applyLive, columnCell, el, viewEvidenceCell, viewEvidenceHeader, enumEntry, readableTime, renderPreview, slotTitle } from "./render.js";
 import { decisions, forgetRecent, recentStatuses, signOff } from "./service.js";
+import { scoreGuide } from "./charts.js";
 
 const PAGE_SIZE = 50;
 
@@ -353,6 +354,30 @@ async function togglePreview(dbReady, spec, tr, button, href) {
   cell.replaceChildren(record ? renderPreview(spec, record, href) : el("p", {}, "Record not found."));
 }
 
+// The ⓘ on the score column: shows or hides the score guide above the table (#19).
+function scoreInfoButton() {
+  const guide = document.getElementById("explainer");
+  const button = el(
+    "button",
+    {
+      type: "button",
+      class: "info",
+      "aria-label": "How to read the score",
+      "aria-controls": "explainer",
+      "aria-expanded": String(!guide.hidden),
+      title: "How to read the score",
+    },
+    "ⓘ",
+  );
+  button.addEventListener("click", (event) => {
+    event.stopPropagation();
+    guide.hidden = !guide.hidden;
+    button.setAttribute("aria-expanded", String(!guide.hidden));
+    if (!guide.hidden) guide.scrollIntoView({ block: "nearest" });
+  });
+  return button;
+}
+
 // Quick sign-off: one-click buttons in each row for the outcomes the schema marks with
 // browser_quick, for a logged-in user on a deployment with a sign-off service. Set by main.
 let quick = null;
@@ -501,7 +526,8 @@ function renderTable(container, spec, state, rows, go, db) {
             el("span", { class: "sort-mark", "aria-hidden": "true" }, sorted ? (state.dir === "desc" ? " ▾" : " ▴") : ""),
           )
         : column.title;
-      return el("th", { scope: "col", "aria-sort": ariaSort, "data-column": column.name, title: column.description || null }, label);
+      const info = column.format === "score" && spec.explain ? scoreInfoButton() : null;
+      return el("th", { scope: "col", "aria-sort": ariaSort, "data-column": column.name, title: column.description || null }, label, info);
     }),
     viewEvidenceHeader(quick ? "Sign off" : null),
   );
@@ -580,11 +606,18 @@ async function main() {
       `Mondo ${meta.mondo_release} · scores ${meta.rule_id} ${meta.rule_version} · built ${meta.built_at}`;
 
     if (spec.explain) {
-      const uncalibrated = String(meta.rule_version).includes("uncalibrated")
-        ? " All strengths, priors and the scaling are placeholders until calibration (D-063)."
-        : "";
-      const note = `Scores in this build: ${meta.rule_id} ${meta.rule_version}, levels as of ${meta.as_of}.${uncalibrated}`;
-      document.getElementById("explainer").replaceChildren(renderExplainer(spec, spec.explain, note) || "");
+      const uncalibrated = String(meta.rule_version).includes("uncalibrated");
+      const placeholders = uncalibrated ? " All strengths, priors and the scaling are placeholders until calibration (D-063)." : "";
+      const note = `Scores in this build: ${meta.rule_id} ${meta.rule_version}, levels as of ${meta.as_of}.${placeholders}`;
+      const guide = document.getElementById("explainer");
+      const closeGuide = () => {
+        guide.hidden = true;
+        const info = document.querySelector("th button.info");
+        info?.setAttribute("aria-expanded", "false");
+        info?.focus();
+      };
+      guide.replaceChildren(scoreGuide(spec, spec.explain, note, uncalibrated, closeGuide));
+      guide.hidden = true; // opened from the ⓘ on the score column
     }
 
     const tabs = document.getElementById("tabs");

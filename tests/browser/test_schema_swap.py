@@ -118,7 +118,7 @@ def test_app_renders_the_swapped_schema(page: Page, swapped: tuple[Site, Path]) 
     page.goto(f"{site.url}/")
     expect(page.locator("table.records tbody tr").first).to_be_visible()
     headers = [
-        h.replace("▾", "").replace("▴", "").strip()
+        h.replace("▾", "").replace("▴", "").replace("ⓘ", "").strip()
         for h in page.locator("table.records thead th[data-column]").all_text_contents()
     ]
     assert headers == [c["title"] for c in spec["columns"]]

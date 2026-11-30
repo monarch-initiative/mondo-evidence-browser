@@ -3,6 +3,7 @@
 import json
 import re
 import sqlite3
+from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 import pytest
@@ -47,7 +48,7 @@ def test_tabs_and_columns_come_from_the_schema(page: Page, site: Site) -> None:
     expect(tabs.nth(1)).to_contain_text("Candidates")
     expect(tabs.nth(0)).to_have_attribute("aria-selected", "true")
     headers = page.locator("table.records thead th[data-column]").all_text_contents()
-    assert [h.replace("▾", "").replace("▴", "").strip() for h in headers] == [
+    assert [h.replace("▾", "").replace("▴", "").replace("ⓘ", "").strip() for h in headers] == [
         c["title"] for c in SPEC["columns"]
     ]
 
@@ -328,16 +329,61 @@ def test_a_row_links_only_to_its_term_and_its_evidence(page: Page, site: Site) -
         expect(page).to_have_url(f"{site.url}/")
 
 
-def test_list_page_explains_the_score(page: Page, site: Site) -> None:
+def _score_bands() -> list[tuple[float, str]]:
+    from mondo_evidence_browser.score import ScoreRule
+
+    rules = Path(__file__).parents[2] / "config" / "rules" / "inclusion-score.yaml"
+    return list(ScoreRule.from_yaml(rules).bands)
+
+
+def test_list_page_explains_the_score_behind_an_info_button(page: Page, site: Site) -> None:
+    """#19: the explanation sits behind an ⓘ on the Score column, plain summary first."""
     _open_list(page, site)
-    explainer = page.locator("details.explainer")
-    expect(explainer.locator("summary")).to_have_text("How the score is calculated")
-    explainer.locator("summary").click()
-    expect(explainer).to_contain_text("tanh")
-    expect(explainer).to_contain_text(site.meta["rule_version"])
+    explainer = page.locator("#explainer")
+    expect(explainer).to_be_hidden()
+    info = page.locator("th[data-column=inclusion_score__value]").get_by_role(
+        "button", name="How to read the score"
+    )
+    expect(info).to_have_attribute("aria-expanded", "false")
+    info.click()
+    expect(explainer).to_be_visible()
+    expect(info).to_have_attribute("aria-expanded", "true")
+    expect(page).to_have_url(f"{site.url}/")  # opening it does not re-sort the table
+    # The plain summary: what each band of the rule means, strongest first.
+    bands = _score_bands()
+    items = explainer.locator(".score-bands li")
+    expect(items).to_have_count(len(bands))
+    top, label = bands[0]
+    expect(items.first).to_have_text(f"+{top:g} and above: {label}")
+    for i, (_, label) in enumerate(bands):
+        expect(items.nth(i)).to_contain_text(label)
+    expect(explainer).to_contain_text("placeholders")  # the rule is uncalibrated
+    # The maths stays one click further in.
+    details = explainer.locator("details.explainer")
+    expect(details.locator("summary")).to_have_text("How the score is calculated")
+    details.locator("summary").click()
+    expect(details).to_contain_text("tanh")
+    expect(details).to_contain_text(site.meta["rule_version"])
     for slot in SPEC["classes"]["ScoreComponent"]["slots"]:
-        expect(explainer.locator(f"dt[data-slot={slot['name']}]")).to_have_text(slot["title"])
-        expect(explainer.locator(f"dd[data-slot={slot['name']}]")).to_have_text(slot["description"])
+        expect(details.locator(f"dt[data-slot={slot['name']}]")).to_have_text(slot["title"])
+        expect(details.locator(f"dd[data-slot={slot['name']}]")).to_have_text(slot["description"])
+    info.click()
+    expect(explainer).to_be_hidden()
+    # It can also be closed from the guide itself, which hands focus back to the ⓘ.
+    info.click()
+    explainer.get_by_role("button", name="Close the score guide").click()
+    expect(explainer).to_be_hidden()
+    expect(info).to_have_attribute("aria-expanded", "false")
+    expect(info).to_be_focused()
+
+
+def test_the_score_info_button_is_there_on_a_phone(page: Page, site: Site) -> None:
+    page.set_viewport_size({"width": 375, "height": 812})
+    _open_list(page, site)
+    info = page.get_by_role("button", name="How to read the score")
+    expect(info).to_be_visible()
+    info.click()
+    expect(page.locator("#explainer .score-bands")).to_be_visible()
 
 
 def test_the_score_table_explains_components_on_hover(page: Page, site: Site) -> None:
