@@ -11,7 +11,7 @@ from linkml.validator import validate
 
 from mondo_evidence_browser.model import packet_version
 from mondo_evidence_browser.mondo import MondoRelease
-from mondo_evidence_browser.records import RecordBuilder, review_status
+from mondo_evidence_browser.records import RecordBuilder, current_review_states, review_status
 from mondo_evidence_browser.registry import Registry
 from mondo_evidence_browser.score import ScoreRule
 from mondo_evidence_browser.viewspec import SCHEMA_PATH
@@ -122,6 +122,18 @@ def test_review_status_is_the_consensus_of_each_curators_current_review(
     reviews: list[tuple[str, ...]], status: str
 ) -> None:
     assert review_status([_review(*r) for r in reviews], "v_1", "r1") == status
+
+
+def test_current_reviews_say_which_are_out_of_date() -> None:
+    decisions = [
+        {**_review("ana", "accepted"), "decision_id": "dec_a"},
+        {**_review("ben", "rejected", "v_0"), "decision_id": "dec_b"},
+        {**_review("ana", "deferred"), "decision_id": "dec_c"},
+    ]
+    assert current_review_states(decisions, "v_1", "r1") == [
+        {"decision_id": "dec_b", "out_of_date": True},
+        {"decision_id": "dec_c", "out_of_date": False},
+    ]
 
 
 def test_unscored_claim_types_have_no_value(

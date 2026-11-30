@@ -368,3 +368,8 @@ def test_the_front_end_names_no_record_slot() -> None:
     for script in sorted(assets.glob("*.js")):
         text = script.read_text()
         assert [n for n in names if n in text] == [], script.name
+
+
+def test_the_history_says_where_a_reviewers_name_is() -> None:
+    spec = build_view_spec(SCHEMA_PATH)
+    assert spec["classes"][spec["history"]]["reviewer_template"] == "{curator.name}"

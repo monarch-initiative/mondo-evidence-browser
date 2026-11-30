@@ -465,7 +465,12 @@ def test_reviews_by_different_curators_combine_into_the_status(client: TestClien
     body = {**_body(client, outcome="rejected"), "seen_decision": ana["decision_id"]}
     ben = _post(client, body, token=other).json()["decision"]
     assert "replaces" not in ben  # a different person's review replaces nothing
-    assert _history(client)["status"] == "controversial"
+    history = _history(client)
+    assert history["status"] == "controversial"
+    assert history["current_reviews"] == [
+        {"decision_id": ana["decision_id"], "out_of_date": False},
+        {"decision_id": ben["decision_id"], "out_of_date": False},
+    ]
     assert client.get("/api/decisions/recent").json()["statuses"][PACKET]["status"] == (
         "controversial"
     )

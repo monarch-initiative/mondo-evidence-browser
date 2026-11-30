@@ -42,6 +42,34 @@ def current_reviews(decisions: Iterable[Mapping[str, Any]]) -> list[Mapping[str,
     return list(current.values())
 
 
+def _on_version(review: Mapping[str, Any], version: str, rule_version: str | None) -> bool:
+    """Whether a review was given on this record version and score rule version."""
+    return bool(
+        review["packet_version"] == version and review["score"]["rule_version"] == rule_version
+    )
+
+
+def current_review_states(
+    decisions: Iterable[Mapping[str, Any]], version: str, rule_version: str | None
+) -> list[dict[str, Any]]:
+    """Each curator's current review, and whether it was given on an older version.
+
+    What the record page sums up above the full history.
+
+    >>> d = {"decision_id": "dec_1", "outcome": "accepted", "packet_version": "v_1",
+    ...      "score": {"rule_version": "r1"}}
+    >>> current_review_states([d], "v_2", "r1")
+    [{'decision_id': 'dec_1', 'out_of_date': True}]
+    """
+    return [
+        {
+            "decision_id": r["decision_id"],
+            "out_of_date": not _on_version(r, version, rule_version),
+        }
+        for r in current_reviews(decisions)
+    ]
+
+
 def review_status(
     decisions: Iterable[Mapping[str, Any]], version: str, rule_version: str | None
 ) -> str:
@@ -62,11 +90,7 @@ def review_status(
     reviews = current_reviews(decisions)
     if not reviews:
         return "unreviewed"
-    current = [
-        r
-        for r in reviews
-        if r["packet_version"] == version and r["score"]["rule_version"] == rule_version
-    ]
+    current = [r for r in reviews if _on_version(r, version, rule_version)]
     if not current:
         return "stale"
     outcomes = {str(r["outcome"]) for r in current} - {"deferred"}

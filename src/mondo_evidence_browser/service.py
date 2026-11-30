@@ -56,7 +56,7 @@ from mondo_evidence_browser.decision_store import (
 from mondo_evidence_browser.decisions import DecisionLog, DecisionStore, Refusal, sign_off
 from mondo_evidence_browser.index import EvidenceIndex
 from mondo_evidence_browser.lookup import IndexSource, LookupUnavailable, ShardLookup
-from mondo_evidence_browser.records import review_status
+from mondo_evidence_browser.records import current_review_states, review_status
 from mondo_evidence_browser.registry import ORCID_PATTERN, Registry, normalise_orcid
 from mondo_evidence_browser.viewspec import SCHEMA_PATH, build_view_spec
 
@@ -278,13 +278,21 @@ def create_service(
 
     @app.get("/api/records/{record_id}/decisions", response_model=None)
     def decisions(record_id: str) -> JSONResponse | dict[str, Any]:
-        if records.get(record_id) is None:
+        found = records.get(record_id)
+        if found is None:
             return _error(404, f"No evidence record {record_id}.")
         try:  # GitHub is an external system
             history = log.for_record(record_id)
         except DecisionStoreError as error:
             return _error(503, str(error))
-        return {"decisions": history, "status": _status(record_id, history)}
+        current = current_review_states(
+            history, found["record_version"], found["inclusion_score"].get("rule_version")
+        )
+        return {
+            "decisions": history,
+            "status": _status(record_id, history),
+            "current_reviews": current,
+        }
 
     def _status(record_id: str, history: list[dict[str, Any]]) -> str | None:
         """The live review status given a record's decisions, oldest first."""

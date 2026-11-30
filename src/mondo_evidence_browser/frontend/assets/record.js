@@ -95,9 +95,40 @@ function layout(spec, record, covered, ctx) {
   return { sections, details, folded };
 }
 
+// Who currently says what: each curator's current review (from the service), grouped
+// by the option they chose on the form's main field (the one with quick buttons), and
+// named by the history class's browser_reviewer template. Reviews given on an older
+// version are listed apart, since they do not count towards the status.
+function renderCurrentReviews(spec, decisions, current, idSlot) {
+  const historyClass = spec.classes[spec.history];
+  const fields = spec.form?.fields || [];
+  const field = fields.find((f) => f.quick?.length) ?? fields.find((f) => f.options);
+  if (!current.length || !field || !idSlot) return null;
+  const byId = new Map(decisions.map((d) => [d[idSlot], d]));
+  const who = (d) => fillTemplate(historyClass.reviewer_template, d) || "Someone";
+  const chosen = (d) => field.options.find((o) => o.value === d[field.name])?.title ?? d[field.name];
+  const reviews = current.filter((c) => byId.has(c.decision_id));
+  const groups = field.options.map((o) => ({
+    title: o.title,
+    names: reviews.filter((c) => !c.out_of_date && byId.get(c.decision_id)[field.name] === o.value).map((c) => who(byId.get(c.decision_id))),
+  }));
+  const older = reviews.filter((c) => c.out_of_date).map((c) => byId.get(c.decision_id));
+  groups.push({ title: "On an older version", names: older.map((d) => `${who(d)} (${chosen(d)})`) });
+  return el(
+    "div",
+    { class: "current-reviews" },
+    el("h3", {}, "Current reviews"),
+    el(
+      "ul",
+      {},
+      groups.filter((g) => g.names.length).map((g) => el("li", {}, el("strong", {}, g.title), ` (${g.names.length}): ${g.names.join(", ")}`)),
+    ),
+  );
+}
+
 // Each decision, newest first: a heading from the history class's title template, the
 // values the curator entered (the form's fields), and the full decision on demand.
-function renderHistory(container, spec, decisions) {
+function renderHistory(container, spec, decisions, current = []) {
   container.replaceChildren(el("h2", {}, spec.history_title || "History"));
   if (!decisions.length) {
     container.append(el("p", { class: "muted" }, "No sign-offs yet."));
@@ -117,6 +148,7 @@ function renderHistory(container, spec, decisions) {
         el("div", { class: "stat" }, el("dt", {}, slotTitle(field)), el("dd", {}, renderValue(spec, { ...field, layout: null }, decision[field.name]))),
       );
   container.append(
+    renderCurrentReviews(spec, decisions, current, idSlot) || "",
     el(
       "ol",
       { class: "history" },
@@ -304,7 +336,7 @@ async function main() {
       }
       const list = result.body.decisions;
       live.seen = list.length ? list[list.length - 1].decision_id : null;
-      renderHistory(history, spec, list);
+      renderHistory(history, spec, list, result.body.current_reviews || []);
       // The status in this build may predate recent sign-offs; show the live one.
       const column = spec.columns.find((c) => c.name === spec.status);
       const cell = article.querySelector(`dd[data-column="${spec.status}"]`);
