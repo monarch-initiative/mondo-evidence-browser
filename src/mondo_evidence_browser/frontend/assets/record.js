@@ -127,11 +127,15 @@ function renderHistory(container, spec, decisions) {
   );
 }
 
-function formField(spec, field) {
+// A form field. A radio option with a meaning (browser_meaning) has it spelled out from
+// the record under the options, as the option's accessible description.
+function formField(spec, field, record) {
   const id = `field-${field.name}`;
   const label = el("span", { class: "field-label" }, slotTitle(field), field.required ? null : el("span", { class: "muted" }, " (optional)"));
   const hint = field.description ? el("span", { class: "hint" }, field.description) : null;
   if (field.widget === "radio" && field.options) {
+    const meaningId = (o) => `${id}-${o.value}-meaning`;
+    const meanings = field.options.filter((o) => o.meaning);
     return el(
       "fieldset",
       { class: "field radio-group", "data-field": field.name },
@@ -139,12 +143,27 @@ function formField(spec, field) {
       field.options.map((o) =>
         el(
           "label",
-          { class: "radio", title: o.description || null },
-          el("input", { type: "radio", name: field.name, value: o.value, required: field.required }),
+          { class: "radio", title: o.meaning ? null : o.description || null },
+          el("input", {
+            type: "radio",
+            name: field.name,
+            value: o.value,
+            required: field.required,
+            "aria-describedby": o.meaning ? meaningId(o) : null,
+          }),
           " ",
           o.title || o.value,
         ),
       ),
+      meanings.length
+        ? el(
+            "ul",
+            { class: "option-meanings" },
+            meanings.map((o) =>
+              el("li", {}, el("strong", {}, `${o.title}: `), el("span", { id: meaningId(o) }, fillTemplate(o.meaning, record))),
+            ),
+          )
+        : null,
       hint,
     );
   }
@@ -188,7 +207,7 @@ function renderSignOff(container, spec, config, record, live, loadHistory) {
   const form = el(
     "form",
     { class: "signoff-form" },
-    spec.form.fields.map((f) => formField(spec, f)),
+    spec.form.fields.map((f) => formField(spec, f, record)),
     el(
       "p",
       { class: "muted" },

@@ -13,12 +13,13 @@ column: a misspelled ``browser_*`` key, a column on a class-valued slot without
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Any
 
 from jsonasobj2 import as_dict
 from linkml_runtime import SchemaView
-from linkml_runtime.linkml_model.meta import ClassDefinition, SlotDefinition
+from linkml_runtime.linkml_model.meta import ClassDefinition, PermissibleValue, SlotDefinition
 
 SCHEMA_PATH = Path(__file__).parent / "schema" / "browser.yaml"
 
@@ -51,6 +52,7 @@ CLASS_ANNOTATIONS = {
     "browser_overlay",
     "browser_renderer",
 }
+ENUM_VALUE_ANNOTATIONS = {"browser_meaning"}
 
 NUMBER_TYPES = {"float", "double", "decimal"}
 CURIE_TYPES = {"uriorcurie", "uri", "curie"}
@@ -70,13 +72,16 @@ class SpecError(ValueError):
     """The schema's browser annotations are inconsistent."""
 
 
-def _annotations(element: SlotDefinition | ClassDefinition, allowed: set[str]) -> dict[str, Any]:
+def _annotations(
+    element: SlotDefinition | ClassDefinition | PermissibleValue, allowed: set[str]
+) -> dict[str, Any]:
     """The ``browser_*`` annotations of a schema element, checked for typos."""
     found = {key: value["value"] for key, value in as_dict(element.annotations).items()}
     unknown = {k for k in found if k.startswith("browser_") and k not in allowed}
     if unknown:
+        name = element.text if isinstance(element, PermissibleValue) else element.name
         raise SpecError(
-            f"{element.name}: unknown annotation(s) {', '.join(sorted(unknown))}; "
+            f"{name}: unknown annotation(s) {', '.join(sorted(unknown))}; "
             f"expected one of {', '.join(sorted(allowed))}"
         )
     return {k: v for k, v in found.items() if k.startswith("browser_")}
@@ -288,9 +293,25 @@ def _check_slot_usage(sv: SchemaView) -> None:
 def _enum_values(sv: SchemaView, name: str) -> list[dict[str, Any]]:
     enum = sv.get_enum(name)
     return [
-        {"value": value, "title": pv.title or value, "description": pv.description}
+        {
+            "value": value,
+            "title": pv.title or value,
+            "description": pv.description,
+            "meaning": _annotations(pv, ENUM_VALUE_ANNOTATIONS).get("browser_meaning"),
+        }
         for value, pv in (enum.permissible_values or {}).items()
     ]
+
+
+def _template_paths(template: str | None) -> list[str]:
+    """The record paths a template names.
+
+    >>> _template_paths("I agree that {statement.subject_label} ({statement.subject})")
+    ['statement.subject_label', 'statement.subject']
+    >>> _template_paths(None)
+    []
+    """
+    return re.findall(r"\{([\w.]+)\}", template or "")
 
 
 def build_view_spec(schema_path: Path = SCHEMA_PATH) -> dict[str, Any]:
@@ -356,6 +377,18 @@ def build_view_spec(schema_path: Path = SCHEMA_PATH) -> dict[str, Any]:
                     f"browser_quick on {slot.name} names {', '.join(unknown)}, "
                     "which are not options of the field"
                 )
+            column_names = {c["name"] for c in columns}
+            for option in options or []:
+                missing = [
+                    p
+                    for p in _template_paths(option["meaning"])
+                    if p.replace(".", "__") not in column_names
+                ]
+                if missing:
+                    raise SpecError(
+                        f"browser_meaning of {option['value']} uses {', '.join(missing)}, "
+                        "which the table has no column for"
+                    )
             fields.append({**entry, "widget": widget, "options": options, "quick": quick})
         form = {"class": form_class, "fields": fields}
 

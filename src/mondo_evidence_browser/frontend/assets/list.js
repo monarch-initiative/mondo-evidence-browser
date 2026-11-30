@@ -361,9 +361,10 @@ function quickField(spec) {
   return spec.form?.fields.find((f) => f.quick?.length) ?? null;
 }
 
-// The row's statement in words, from the title template and the row's columns.
-function rowTitle(spec, row) {
-  return (spec.title_template || "").replace(/\{([\w.]+)\}/g, (_, path) => {
+// A template filled from the row's columns: the statement in words (the title template),
+// or what a sign-off option means (browser_meaning; the spec checks its paths are columns).
+function rowText(template, row) {
+  return (template || "").replace(/\{([\w.]+)\}/g, (_, path) => {
     const value = row[path.split(".").join("__")];
     return value === undefined || value === null ? "" : String(value);
   });
@@ -381,7 +382,7 @@ function quickButtons(spec, row, href) {
         {
           type: "button",
           class: `quick-btn quick-${value}`,
-          title: option?.description || null,
+          title: option?.meaning ? rowText(option.meaning, row) : option?.description || null,
           onclick: (event) => {
             event.stopPropagation();
             openQuick(spec, event.target.closest("tr"), row, option);
@@ -415,7 +416,7 @@ function openQuick(spec, tr, row, option) {
     el(
       "td",
       { colspan: spec.columns.length + 2 },
-      el("p", { class: "quick-title" }, el("strong", {}, `${option.title}: `), rowTitle(spec, row)),
+      el("p", { class: "quick-title" }, el("strong", {}, `${option.title}: `), rowText(option.meaning || spec.title_template, row)),
       latest,
       texts,
       el("div", { class: "quick-buttons" }, confirm, cancel, message),
