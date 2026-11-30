@@ -267,6 +267,34 @@ def test_quick_sign_off_outcomes_come_from_the_schema(spec: dict[str, Any]) -> N
     assert outcome["quick"] == ["accepted", "rejected"]
 
 
+def test_outcomes_say_what_agreeing_means(spec: dict[str, Any]) -> None:
+    """Agree and Disagree are spelled out from the statement (browser_meaning, #15)."""
+    outcome = next(f for f in spec["form"]["fields"] if f["name"] == "outcome")
+    options = {o["value"]: o for o in outcome["options"]}
+    assert options["accepted"]["title"] == "Agree"
+    assert options["rejected"]["title"] == "Disagree"
+    assert options["accepted"]["meaning"] == (
+        "I agree that {statement.subject_label} ({statement.subject}) has "
+        "{statement.predicate.label} “{statement.object_label}”"
+    )
+    assert options["rejected"]["meaning"].startswith("I disagree that ")
+    assert options["deferred"]["meaning"] is None
+
+
+def test_a_meaning_may_only_use_table_columns(tmp_path: Path) -> None:
+    """The list fills the meaning from a row, so every path in it must be a column."""
+    path = _edit(
+        _schema_copy(tmp_path),
+        lambda d: (
+            d["enums"]["Outcome"]["permissible_values"]["accepted"]
+            .setdefault("annotations", {})
+            .update({"browser_meaning": "I agree with {statement.statement_text}"})
+        ),
+    )
+    with pytest.raises(SpecError, match="statement.statement_text"):
+        build_view_spec(path)
+
+
 def test_quick_outcomes_must_be_options_of_the_field(tmp_path: Path) -> None:
     path = _edit(
         _schema_copy(tmp_path),

@@ -15,6 +15,7 @@ from tests.orcid import CLIENT_ID, id_token
 pytestmark = pytest.mark.browser
 
 PACKET = "pkt_9c18e79339f2"
+MEANING = "I agree that arginase deficiency (MONDO:0008814) has exact synonym “Arginase deficiency”"
 SPEC = build_view_spec()
 
 
@@ -49,6 +50,11 @@ def test_tabs_and_columns_come_from_the_schema(page: Page, site: Site) -> None:
     assert [h.replace("▾", "").replace("▴", "").strip() for h in headers] == [
         c["title"] for c in SPEC["columns"]
     ]
+
+
+def test_the_front_page_uses_the_sign_off_words(page: Page, site: Site) -> None:
+    _open_list(page, site)
+    expect(page.locator(".lede")).to_contain_text("agree or disagree")
 
 
 def test_default_order_is_by_score_descending(page: Page, site: Site) -> None:
@@ -251,7 +257,11 @@ def test_sign_off_form_comes_from_the_schema_and_records_a_decision(page: Page, 
         f"You are signing off version {record['record_version']}, score {score['value']:.3f} "
         f"({score['rule_id']} {score['rule_version']})"
     )
-    form.get_by_label("Accept", exact=True).check()
+    agree = form.get_by_label("Agree", exact=True)
+    expect(agree).to_have_accessible_description(MEANING)
+    expect(form).to_contain_text(MEANING)
+    expect(form).to_contain_text(MEANING.replace("I agree", "I disagree"))
+    agree.check()
     form.locator("[data-field=rationale] textarea").fill("Two independent sources list it.")
     with page.expect_request("**/sign-off") as request:
         form.get_by_role("button", name="Record sign-off").click()
@@ -516,7 +526,7 @@ def test_a_decision_made_while_the_record_is_open_is_shown_before_signing(
     expect(form).to_be_visible()
     expect(page.locator("#history")).to_contain_text("No sign-offs yet.")
     _sign_via_api(site, key, "deferred")  # someone else, meanwhile
-    form.get_by_label("Accept", exact=True).check()
+    form.get_by_label("Agree", exact=True).check()
     form.get_by_role("button", name="Record sign-off").click()
     message = page.locator(".form-message")
     expect(message).to_contain_text("deferred this record")
@@ -608,24 +618,26 @@ def test_quick_sign_off_buttons_only_for_logged_in_curators(page: Page, site: Si
     _logged_in(page)
     _open_list(page, site)
     row = page.locator(f"tr[data-key='{PACKET}']")
-    expect(row.get_by_role("button", name="Accept")).to_be_visible()
-    expect(row.get_by_role("button", name="Reject")).to_be_visible()
+    expect(row.get_by_role("button", name="Agree", exact=True)).to_have_attribute("title", MEANING)
+    expect(row.get_by_role("button", name="Disagree", exact=True)).to_be_visible()
     expect(row.get_by_role("link", name="More sign-off options")).to_have_attribute(
         "href", f"{site.url}/record.html?id={PACKET}#signoff"
     )
 
 
 def test_quick_sign_off_from_the_table(page: Page, site: Site) -> None:
-    """Accept a record from the list: confirm, add a reason, and the row updates."""
+    """Agree with a record from the list: confirm, add a reason, and the row updates."""
     import httpx
 
     key = _unreviewed_key(page, site, skip={PACKET})
     _logged_in(page)
     _open_list(page, site)
     row = page.locator(f"tr[data-key='{key}']")
-    row.get_by_role("button", name="Accept").click()
+    row.get_by_role("button", name="Agree", exact=True).click()
     confirm = page.locator(f"tr.quick[data-key='{key}']")
-    expect(confirm).to_contain_text("Accept")
+    expect(confirm.locator(".quick-title")).to_contain_text(
+        re.compile(r"^Agree: I agree that .+ has .+ “.+”$")
+    )
     expect(row.locator("td[data-column=review_status]")).to_contain_text("Unreviewed")  # not yet
     confirm.get_by_label("Rationale").fill("Listed in both sources.")
     confirm.get_by_role("button", name="Confirm").click()
@@ -646,7 +658,7 @@ def test_quick_sign_off_can_be_cancelled(page: Page, site: Site) -> None:
     _logged_in(page)
     _open_list(page, site)
     row = page.locator(f"tr[data-key='{key}']")
-    row.get_by_role("button", name="Reject").click()
+    row.get_by_role("button", name="Disagree", exact=True).click()
     page.locator(f"tr.quick[data-key='{key}']").get_by_role("button", name="Cancel").click()
     expect(page.locator(f"tr.quick[data-key='{key}']")).to_have_count(0)
     assert httpx.get(f"{site.url}/api/records/{key}/decisions").json()["decisions"] == []
@@ -658,7 +670,7 @@ def test_quick_sign_off_shows_a_decision_made_meanwhile(page: Page, site: Site) 
     _logged_in(page)
     _open_list(page, site)
     row = page.locator(f"tr[data-key='{key}']")
-    row.get_by_role("button", name="Reject").click()
+    row.get_by_role("button", name="Disagree", exact=True).click()
     confirm = page.locator(f"tr.quick[data-key='{key}']")
     expect(confirm.get_by_role("button", name="Confirm")).to_be_enabled()
     _sign_via_api(site, key, "deferred")  # another curator, while the strip is open
@@ -675,7 +687,7 @@ def test_the_strip_says_what_was_decided_before(page: Page, site: Site) -> None:
     _sign_via_api(site, key, "deferred")
     _logged_in(page)
     _open_list(page, site)
-    page.locator(f"tr[data-key='{key}']").get_by_role("button", name="Accept").click()
+    page.locator(f"tr[data-key='{key}']").get_by_role("button", name="Agree", exact=True).click()
     expect(page.locator(f"tr.quick[data-key='{key}']")).to_contain_text(
         "Latest: Defer by Josiah Carberry"
     )

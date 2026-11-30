@@ -39,6 +39,11 @@
 #   browser_quick: "<v> <v>"      on a sign-off form field: these options get one-click
 #                                 buttons in the table (others are on the record page)
 #
+# Enum value annotations:
+#   browser_meaning: "{path} ..." on a sign-off option: what choosing it means, filled in
+#                                 from the record (paths must be table columns, so the
+#                                 list's quick buttons can fill it from a row)
+#
 # Class annotations:
 #   browser_root: true            the class whose instances are the records
 #   browser_form: true            the class whose slots make the sign-off form
@@ -617,11 +622,15 @@ enums:
     description: Assertion decision outcomes (D-053).
     permissible_values:
       accepted:
-        title: Accept
+        title: Agree
         description: The claim is in Mondo.
+        annotations:
+          browser_meaning: "I agree that {statement.subject_label} ({statement.subject}) has {statement.predicate.label} “{statement.object_label}”"
       rejected:
-        title: Reject
+        title: Disagree
         description: The claim stays out of, or is removed from, Mondo. Kept on record.
+        annotations:
+          browser_meaning: "I disagree that {statement.subject_label} ({statement.subject}) has {statement.predicate.label} “{statement.object_label}”"
       controversial:
         title: Controversial
         description: Kept, with disputing evidence acknowledged.
