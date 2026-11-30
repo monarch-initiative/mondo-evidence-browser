@@ -52,6 +52,11 @@ def test_tabs_and_columns_come_from_the_schema(page: Page, site: Site) -> None:
     ]
 
 
+def test_the_front_page_uses_the_sign_off_words(page: Page, site: Site) -> None:
+    _open_list(page, site)
+    expect(page.locator(".lede")).to_contain_text("agree or disagree")
+
+
 def test_default_order_is_by_score_descending(page: Page, site: Site) -> None:
     _open_list(page, site)
     expected = _keys(
