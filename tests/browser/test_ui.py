@@ -558,9 +558,10 @@ def test_the_list_shows_sign_offs_made_after_the_build(page: Page, site: Site) -
     _sign_via_api(site, key, "rejected")
     _open_list(page, site)
     status = page.locator(f'tr[data-key="{key}"] td[data-column="review_status"]')
-    expect(status).to_contain_text("Rejected")
-    expect(status).to_contain_text("new")
     expect(status).to_have_attribute("data-live", "true")
+    # The live status reads like any other: no "new" mark (#20); who and when is on hover.
+    expect(status).to_have_text("Rejected")
+    expect(status.locator(".live-mark")).to_have_count(0)
     expect(status).to_have_attribute("title", re.compile("Josiah Carberry"))
 
 
