@@ -53,7 +53,13 @@ from mondo_evidence_browser.decision_store import (
     GitHubAppToken,
     GitHubDecisionStore,
 )
-from mondo_evidence_browser.decisions import DecisionLog, DecisionStore, Refusal, sign_off
+from mondo_evidence_browser.decisions import (
+    DecisionLog,
+    DecisionStore,
+    Refusal,
+    record_history,
+    sign_off,
+)
 from mondo_evidence_browser.index import EvidenceIndex
 from mondo_evidence_browser.lookup import IndexSource, LookupUnavailable, ShardLookup
 from mondo_evidence_browser.records import current_review_states, review_status
@@ -277,7 +283,7 @@ def create_service(
         if found is None:
             return _error(404, f"No evidence record {record_id}.")
         try:  # GitHub is an external system
-            history = log.for_record(record_id)
+            history = record_history(log, found)
         except DecisionStoreError as error:
             return _error(503, str(error))
         current = current_review_states(
@@ -310,7 +316,11 @@ def create_service(
         """Live statuses of records signed off after ``since`` (the site's build)."""
         try:  # GitHub is an external system
             changed = {d["packet_id"] for d in log.since(since or None)}
-            histories = {record_id: log.for_record(record_id) for record_id in changed}
+            histories = {
+                record_id: record_history(log, found)
+                for record_id in changed
+                if (found := records.get(record_id)) is not None
+            }
         except DecisionStoreError as error:
             return _error(503, str(error))
         statuses = {}

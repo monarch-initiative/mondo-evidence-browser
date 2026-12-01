@@ -4,7 +4,7 @@
 // sign-off form and history from the form and history classes.
 
 import { currentUser, login, renderWho } from "./auth.js";
-import { getRecord, loadSite, openDb, readMeta } from "./db.js";
+import { currentKey, getRecord, loadSite, openDb, readMeta } from "./db.js";
 import { decisions, signOff } from "./service.js";
 import { evidenceMap, recordGauge } from "./charts.js";
 import {
@@ -324,6 +324,14 @@ async function main() {
     const db = await openDb(config);
     const meta = await readMeta(db);
     const record = id ? await getRecord(db, id) : null;
+    if (!record && id) {
+      // A link to an id the record had in an older packet format: go to its record now.
+      const key = await currentKey(db, meta, id);
+      if (key) {
+        location.replace(`record.html?id=${encodeURIComponent(key)}${location.hash}`);
+        return;
+      }
+    }
     status.remove();
     if (!record) {
       document.title = "No evidence record";

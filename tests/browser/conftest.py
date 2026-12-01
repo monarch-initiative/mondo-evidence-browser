@@ -178,6 +178,17 @@ def long_word_site(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Site]:
 
 
 @pytest.fixture(scope="module")
+def carried_site(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Site]:
+    """The fixture packets with a sign-off given on a record id from before the SIEVE profile."""
+    from tests.test_build import OLD_ID, _old_decision
+
+    root = tmp_path_factory.mktemp("carried")
+    decision = _old_decision("dec_old", OLD_ID, "hyperargininemia")
+    (root / "decisions.jsonl").write_text(json.dumps(decision) + "\n")
+    yield from _serve(root)
+
+
+@pytest.fixture(scope="module")
 def checked_only_site(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Site]:
     """The fixture packets without the mappings, so the Not checked tab has no records."""
     root = tmp_path_factory.mktemp("checked")

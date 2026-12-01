@@ -14,6 +14,8 @@
 - Rows are stored in the default sort order within each tab, so a page of the default
   view is a run of neighbouring rows (few, large reads), and search results, which
   come back in row order, are already in that order.
+- ``aliases``: ids records had in an older packet format (``browser_role:
+  previous_ids``) and the record that has their statement now, so old links resolve.
 - ``meta``: counts per tab, per filter value and per combination of filter values,
   the search tokens, the clustered order, schema version, build provenance.
 
@@ -100,9 +102,22 @@ def _unpack(blob: bytes) -> dict[str, Any]:
     return result
 
 
+ALIAS_TABLE = "aliases"
+"""Earlier record ids and the record that has their statement now."""
+
 TERM_INDEX = "ix_term"
 """Index on the record's Mondo term, tab and default order: a term page's rows in one
 ordered lookup, however many records the term has."""
+
+
+def _at(record: Mapping[str, Any], path: list[str]) -> Any:
+    """The value at a path of slot names, or None."""
+    value: Any = record
+    for step in path:
+        if not isinstance(value, Mapping):
+            return None
+        value = value.get(step)
+    return value
 
 
 class _Layout:
@@ -119,6 +134,9 @@ class _Layout:
         # The column holding the record's Mondo term (browser_role: term), for term pages.
         term = spec.get("roles", {}).get("term")
         self.term_column = next((c["name"] for c in self.columns if c["path"] == term), None)
+        # Where a record lists the ids it had before (browser_role: previous_ids), so a
+        # link to an old id can find the record.
+        self.previous_ids = spec.get("roles", {}).get("previous_ids")
         self.positions = {
             name: i for i, name in enumerate(["key", "tab", *[c["name"] for c in self.columns]])
         }
@@ -143,6 +161,10 @@ class _Layout:
             "CREATE TABLE record_json (rowid INTEGER PRIMARY KEY, json BLOB NOT NULL)",
             "CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
         ]
+        if self.previous_ids:
+            statements.append(
+                f"CREATE TABLE {ALIAS_TABLE} (alias TEXT PRIMARY KEY, key TEXT NOT NULL)"
+            )
         for c in self.columns:
             if c["filter"]:
                 statements.append(
@@ -219,6 +241,12 @@ def build_index(
             "INSERT OR REPLACE INTO staging VALUES (?, ?, ?, ?, ?)",
             (key, tab, sort_value, json.dumps(params), _pack(record)),
         )
+        if layout.previous_ids:
+            earlier = _at(record, layout.previous_ids) or []
+            conn.executemany(
+                f"INSERT OR REPLACE INTO {ALIAS_TABLE} VALUES (?, ?)",
+                [(str(alias), key) for alias in earlier],
+            )
         values = tuple(None if (v := column_value(record, c)) is None else str(v) for c in filters)
         tab_counts[tab] += 1
         combos[(tab, values)] += 1
@@ -281,6 +309,7 @@ def build_index(
         "filter_columns": [c["name"] for c in filters],
         "term_column": layout.term_column,
         "term_index": TERM_INDEX if layout.term_column else None,
+        "alias_table": ALIAS_TABLE if layout.previous_ids else None,
         "filter_combos": {
             tab: [[list(values), n] for (t, values), n in sorted(combos.items()) if t == tab]
             for tab in sorted(tab_counts)

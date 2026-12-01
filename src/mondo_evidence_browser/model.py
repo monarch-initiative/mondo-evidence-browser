@@ -93,6 +93,30 @@ def claim_type_for(predicate: str | None) -> str | None:
     return CLAIM_TYPES.get(predicate)
 
 
+PREDICATE_ALIASES = {"oio:": "oboInOwl:"}
+"""Prefixes the same predicates have been written with, and the one SIEVE uses."""
+
+
+def statement_key(subject: str, predicate: str, obj: str) -> tuple[str, str, str]:
+    """What identifies a statement across packet formats: its subject, predicate, object.
+
+    Packets from before mondo-ai's SIEVE profile wrote ``oio:`` predicates and kept the
+    source's capitals in synonyms; synonym text compares as Mondo compares it, ignoring
+    case and spacing. Ids (mappings, parents) compare exactly.
+
+    >>> statement_key("MONDO:1", "oio:hasExactSynonym", "Chloroma")
+    ('MONDO:1', 'oboInOwl:hasExactSynonym', 'chloroma')
+    >>> statement_key("MONDO:1", "skos:exactMatch", "OMIM:PS105400")
+    ('MONDO:1', 'skos:exactMatch', 'OMIM:PS105400')
+    """
+    for old, new in PREDICATE_ALIASES.items():
+        if predicate.startswith(old):
+            predicate = new + predicate[len(old) :]
+    if claim_type_for(predicate) == "C003":
+        obj = " ".join(obj.split()).casefold()
+    return subject, predicate, obj
+
+
 @dataclass(frozen=True)
 class EvidenceItem:
     """One evidence item, e.g. a concordant DOID record or a cited PMID."""

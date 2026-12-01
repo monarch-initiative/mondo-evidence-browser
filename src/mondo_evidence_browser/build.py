@@ -22,6 +22,7 @@ from mondo_evidence_browser.decisions import DecisionLog
 from mondo_evidence_browser.index import EvidenceIndex, build_index
 from mondo_evidence_browser.links import LinksError, load_links
 from mondo_evidence_browser.lookup import LookupWriter
+from mondo_evidence_browser.model import statement_key
 from mondo_evidence_browser.mondo import MondoRelease
 from mondo_evidence_browser.records import RecordBuilder, resource_names
 from mondo_evidence_browser.score import ScoreMismatch, gauge_bands
@@ -94,6 +95,8 @@ class BuildReport:
     skipped_examples: list[str] = field(default_factory=list)
     tab_counts: dict[str, int] = field(default_factory=dict)
     db_bytes: int = 0
+    unmatched_decisions: int = 0
+    """Sign-offs on a record id and a statement no packet in the store has any more."""
 
 
 def _packets(store_dir: Path) -> Iterator[tuple[str, int, dict[str, Any]]]:
@@ -220,6 +223,24 @@ def build(cfg: BuildConfig) -> BuildReport:
     else:
         decisions = DecisionLog(cfg.decisions_path).by_record()
     report = BuildReport()
+    # Record ids change when the packet format does (mondo-ai's SIEVE profile did); a
+    # sign-off follows its statement to the record that has it now.
+    by_statement: dict[tuple[str, str, str], list[str]] = {}
+    for record_id, history in decisions.items():
+        said = history[-1].get("statement") or {}
+        if said.get("subject") and said.get("predicate") and said.get("object") is not None:
+            key = statement_key(said["subject"], said["predicate"], said["object"])
+            by_statement.setdefault(key, []).append(record_id)
+    carried: set[str] = set()
+
+    def earlier_ids(raw: dict[str, Any]) -> list[str]:
+        statement = raw.get("statement") or {}
+        key = statement_key(
+            str(statement.get("subject") or ""),
+            str((statement.get("predicate") or {}).get("code") or ""),
+            str(statement.get("object") or ""),
+        )
+        return sorted(i for i in by_statement.get(key, []) if i != raw.get("id"))
 
     files: list[str] = []
     seen: dict[str, tuple[int, int, bytes]] = {}
@@ -233,11 +254,17 @@ def build(cfg: BuildConfig) -> BuildReport:
 
     def records() -> Iterator[dict[str, Any]]:
         for file_name, number, raw in _packets(cfg.store_dir):
+            earlier = earlier_ids(raw)
+            history = sorted(
+                [d for i in [raw.get("id", ""), *earlier] for d in decisions.get(i, [])],
+                key=lambda d: d["decided_at"],
+            )
             try:
-                record = builder.build(raw, decisions.get(raw.get("id", ""), []))
+                record = builder.build(raw, history, previous_ids=earlier)
             except ScoreMismatch as error:
                 raise BuildError(f"{file_name}:{number}: {error}") from error
             if record is not None:
+                carried.update(earlier)
                 names.update(resource_names(raw))
                 for rule in (raw.get("reference_snapshot") or {}).get("aggregation_rules") or []:
                     rules[rule["id"]] = str(rule.get("version"))
@@ -277,6 +304,11 @@ def build(cfg: BuildConfig) -> BuildReport:
         "source": str(cfg.store_dir),
     }
     report.records = build_index(cfg.index_path, records(), spec, provenance)
+    report.unmatched_decisions = sum(
+        len(history)
+        for record_id, history in decisions.items()
+        if record_id not in seen and record_id not in carried
+    )
     if len(bands) > 1:
         raise BuildError(
             f"The packets' aggregation rules band scores differently ({sorted(bands)}); "

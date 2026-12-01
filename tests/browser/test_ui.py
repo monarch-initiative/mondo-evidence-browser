@@ -208,6 +208,21 @@ def test_the_score_maths_is_a_collapsed_table(page: Page, site: Site) -> None:
     expect(maths.locator(".detail-wrap.stacked")).to_have_count(0)  # a real table
 
 
+def test_a_link_to_an_earlier_record_id_opens_the_record_now(
+    page: Page, carried_site: Site
+) -> None:
+    """Links from before the SIEVE profile (record.html?id=pkt_…) keep working."""
+    from tests.test_build import OLD_ID
+
+    site = carried_site
+    page.goto(f"{site.url}/record.html?id={OLD_ID}")
+    expect(page).to_have_url(f"{site.url}/record.html?id={PACKET_Q}")
+    expect(page.locator("h1")).to_contain_text("“hyperargininemia”")
+    history = page.locator("#history li.decision")
+    expect(history).to_have_count(1)  # the sign-off given on the old id
+    expect(page.locator('dd[data-column="review_status"]')).to_contain_text("older version")
+
+
 def test_unknown_record(page: Page, site: Site) -> None:
     page.goto(f"{site.url}/record.html?id=pkt_doesnotexist")
     expect(page.locator("h1")).to_have_text("No evidence record")
