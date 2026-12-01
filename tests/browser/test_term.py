@@ -42,9 +42,9 @@ def _open_term(page: Page, site: Site, term: str) -> None:
 
 def test_the_term_page_lists_the_terms_records_by_tab(page: Page, site: Site) -> None:
     term = _busiest_term(site)
-    label = _query(
-        site, "SELECT statement__subject_label FROM records WHERE statement__subject = ?", term
-    )[0][0]
+    label = _query(site, "SELECT subject_label FROM records WHERE statement__subject = ?", term)[0][
+        0
+    ]
     _open_term(page, site, term)
     heading = page.locator("main h1")
     expect(heading).to_contain_text(str(label))
@@ -66,7 +66,7 @@ def test_the_term_page_lists_the_terms_records_by_tab(page: Page, site: Site) ->
             expect(section).to_contain_text("None")
     first = next(iter(next(v for v in by_tab.values() if v)))
     link = page.locator(f'tr[data-key="{first}"] a.view-evidence')
-    expect(link).to_have_attribute("href", f"record.html?id={first}")
+    expect(link).to_have_attribute("href", f"record.html?id={quote(first, safe='')}")
 
 
 def test_the_term_page_leaves_out_the_terms_own_columns(page: Page, site: Site) -> None:
@@ -130,14 +130,21 @@ def test_the_term_page_shows_sign_offs_made_after_the_build(page: Page, site: Si
 
 def test_the_term_page_reads_lazily_and_caps_long_lists(page: Page, big_site: Site) -> None:
     term = _busiest_term(big_site)
-    count_sql = "SELECT count(*) FROM records WHERE statement__subject = ?"
-    total = int(str(_query(big_site, count_sql, term)[0][0]))
-    assert total > 200
+    count_sql = "SELECT tab, count(*) FROM records WHERE statement__subject = ? GROUP BY tab"
+    totals = {str(tab): int(str(n)) for tab, n in _query(big_site, count_sql, term)}
+    assert any(n > 200 for n in totals.values())
     _open_term(page, big_site, term)
-    expect(page.locator("tr[data-key]")).to_have_count(200)
-    more = page.locator("a.term-more")
-    expect(more).to_contain_text(f"{total:,}")
-    expect(more).to_have_attribute("href", f"index.html?tab=CANDIDATE&q={quote(term)}")
+    # Each tab shows at most 200 rows, and links to the list for the rest.
+    expect(page.locator("tr[data-key]")).to_have_count(sum(min(n, 200) for n in totals.values()))
+    for tab, total in totals.items():
+        section = page.locator(f'section.term-tab[data-tab="{tab}"]')
+        expect(section.locator("tr[data-key]")).to_have_count(min(total, 200))
+        more = section.locator("a.term-more")
+        if total > 200:
+            expect(more).to_contain_text(f"{total:,}")
+            expect(more).to_have_attribute("href", f"index.html?tab={tab}&q={quote(term, safe='')}")
+        else:
+            expect(more).to_have_count(0)
     read = page.evaluate("async () => await window.__meb.bytesRead()")
     size = (big_site.root / "evidence.db").stat().st_size
     assert read < size * 0.2, f"read {read} of {size} bytes"
@@ -149,6 +156,7 @@ def test_term_page_rows_link_only_to_their_evidence(page: Page, site: Site) -> N
     row = page.locator("tr[data-key]").first
     key = row.get_attribute("data-key")
     hrefs = row.locator("a").evaluate_all("links => links.map(a => a.getAttribute('href'))")
-    assert hrefs == [f"record.html?id={key}"]
+    assert key is not None
+    assert hrefs == [f"record.html?id={quote(key, safe='')}"]
     row.locator("td[data-column=sources]").click()
     expect(page).to_have_url(re.compile(r"term\.html"))

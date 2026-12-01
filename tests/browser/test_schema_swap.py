@@ -21,7 +21,7 @@ from mondo_evidence_browser.viewspec import SCHEMA_PATH, SpecError, build_view_s
 from tests.browser.conftest import CONFIG, Site, _serve
 from tests.orcid import CLIENT_ID, ORCID_BASE, id_token, jwks_endpoint
 
-PACKET = "pkt_9c18e79339f2"
+PACKET = "mondoai:pkt/7e6679db8d3d"
 
 
 def _swapped_schema(root: Path) -> Path:
@@ -38,13 +38,12 @@ def _swapped_schema(root: Path) -> Path:
     }
     # Preview changes: a new first item, and evidence lines no longer previewed.
     statement["statement_text"]["annotations"]["browser_preview"] = -1
-    record_usage = schema["classes"]["BrowserRecord"]["slot_usage"]
-    del record_usage["has_evidence_lines"]["annotations"]["browser_preview"]
+    del statement["has_evidence_lines"]["annotations"]["browser_preview"]
     # A slot that was not previewed becomes previewed.
     components = schema["classes"]["InclusionScore"]["attributes"]["components"]
     components["annotations"]["browser_preview"] = 1
     # A retitled column.
-    statement["subject_label"]["title"] = "Disease"
+    schema["classes"]["BrowserRecord"]["attributes"]["subject_label"]["title"] = "Disease"
     # A removed column.
     del schema["classes"]["BrowserRecord"]["attributes"]["sources"]["annotations"]["browser_column"]
     # Renamed tabs.
@@ -145,8 +144,8 @@ def test_an_upstream_rename_fails_the_build_loudly(tmp_path: Path) -> None:
     target = tmp_path / "schema"
     shutil.copytree(SCHEMA_PATH.parent, target)
     sieve = target / "vendor" / "sieve.yaml"
-    sieve.write_text(sieve.read_text().replace("      subject_label:", "      subject_name:"))
-    with pytest.raises(SpecError, match="subject_label"):
+    sieve.write_text(sieve.read_text().replace("      review_state:", "      review_stage:"))
+    with pytest.raises(SpecError, match="review_state"):
         build_view_spec(target / "browser.yaml")
 
 
@@ -165,4 +164,4 @@ def test_expanded_rows_follow_the_swapped_preview(page: Page, swapped: tuple[Sit
     expect(items).to_have_count(2)
     expect(items.first).to_contain_text("Statement")
     expect(items.first).to_contain_text("has exact synonym")
-    expect(preview.locator("[data-preview=has_evidence_lines]")).to_have_count(0)
+    expect(preview.locator("[data-preview=statement__has_evidence_lines]")).to_have_count(0)

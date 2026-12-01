@@ -151,9 +151,12 @@ function slotWithRole(cls, role) {
   return cls.slots.find((s) => s.role === role);
 }
 
+// A slot's value by role; for an object-valued slot with browser_field, that field of it
+// (a predicate shows by its label).
 function valueWithRole(cls, obj, role) {
   const slot = slotWithRole(cls, role);
-  return slot ? obj[slot.name] : undefined;
+  const value = slot ? obj[slot.name] : undefined;
+  return slot?.field && value && typeof value === "object" ? value[slot.field] : value;
 }
 
 function linkOrText(spec, value, kind = "curie") {

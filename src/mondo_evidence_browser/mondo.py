@@ -20,6 +20,11 @@ from pathlib import Path
 
 SYNONYM = re.compile(r'^synonym: "((?:[^"\\]|\\.)*)" (EXACT|RELATED|NARROW|BROAD)\b')
 SCOPES = {
+    "oboInOwl:hasExactSynonym": "EXACT",
+    "oboInOwl:hasRelatedSynonym": "RELATED",
+    "oboInOwl:hasNarrowSynonym": "NARROW",
+    "oboInOwl:hasBroadSynonym": "BROAD",
+    # The same predicates under the shorter prefix some sources use.
     "oio:hasExactSynonym": "EXACT",
     "oio:hasRelatedSynonym": "RELATED",
     "oio:hasNarrowSynonym": "NARROW",
@@ -108,6 +113,15 @@ class MondoRelease:
         if predicate == "rdfs:subClassOf":
             return obj in term.parents
         return False
+
+    def label(self, term_id: str) -> str | None:
+        """The term's name in this release, or None for an id it does not have.
+
+        >>> MondoRelease(None, {"MONDO:1": MondoTerm("MONDO:1", "a disease")}).label("MONDO:1")
+        'a disease'
+        """
+        term = self.terms.get(term_id)
+        return term.name if term else None
 
     def membership(self, subject: str, predicate: str, obj: str) -> str:
         """IN_MONDO, CANDIDATE, or NOT_CHECKED when the release cannot answer it.

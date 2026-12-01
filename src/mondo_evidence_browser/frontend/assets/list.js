@@ -608,7 +608,7 @@ async function main() {
     if (spec.explain) {
       const uncalibrated = String(meta.rule_version).includes("uncalibrated");
       const placeholders = uncalibrated ? " All strengths, priors and the scaling are placeholders until calibration (D-063)." : "";
-      const note = `Scores in this build: ${meta.rule_id} ${meta.rule_version}, levels as of ${meta.as_of}.${placeholders}`;
+      const note = `Scores in this build come from the evidence packets' own rules: ${meta.rule_id} (version ${meta.rule_version}).${placeholders}`;
       const guide = document.getElementById("explainer");
       const closeGuide = () => {
         guide.hidden = true;

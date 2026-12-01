@@ -17,7 +17,7 @@ from mondo_evidence_browser.decision_store import DirectoryDecisionStore, GitHub
 from mondo_evidence_browser.decisions import DecisionLog, DecisionStore
 from tests.github_api import REPO, TOKEN, FakeContentsAPI
 
-A, B = "pkt_9c18e79339f2", "pkt_e27a7e05d319"
+A, B = "mondoai:pkt/7e6679db8d3d", "mondoai:pkt/f6f0f820abdb"
 
 
 def _decision(decision_id: str, record: str, at: str, outcome: str = "accepted") -> dict[str, Any]:

@@ -19,7 +19,7 @@ def test_schema_identity(spec: dict[str, Any]) -> None:
     assert spec["schema"]["version"] == "0.1.0"
     assert spec["root"] == "BrowserRecord"
     assert spec["key"] == "id"
-    assert spec["title_template"].startswith("{statement.subject_label}")
+    assert spec["title_template"].startswith("{subject_label}")
 
 
 def test_tabs_come_from_the_tab_enum(spec: dict[str, Any]) -> None:
@@ -36,9 +36,9 @@ def test_columns_follow_annotation_order(spec: dict[str, Any]) -> None:
     assert columns == [
         ("inclusion_score__value", "Score"),
         ("statement__subject", "Mondo term"),
-        ("statement__subject_label", "Term label"),
+        ("subject_label", "Term label"),
         ("statement__predicate__label", "Predicate"),
-        ("statement__object_label", "Value"),
+        ("object_label", "Value"),
         ("claim_type", "Claim type"),
         ("sources", "Sources"),
         ("review_status", "Review status"),
@@ -59,18 +59,18 @@ def test_column_properties(spec: dict[str, Any]) -> None:
     assert by_name["statement__subject"]["format"] == "curie"
     assert {c["name"] for c in spec["columns"] if c["search"]} == {
         "statement__subject",
-        "statement__subject_label",
-        "statement__object_label",
+        "subject_label",
+        "object_label",
     }
 
 
 def test_preview_items_follow_annotation_order(spec: dict[str, Any]) -> None:
     preview = spec["preview"]
     assert [(p["name"], p["title"]) for p in preview] == [
-        ("has_evidence_lines", "Evidence lines"),
+        ("statement__has_evidence_lines", "Evidence lines"),
     ]
     lines = preview[0]
-    assert lines["path"] == ["has_evidence_lines"]
+    assert lines["path"] == ["statement", "has_evidence_lines"]  # through the overlay
     assert lines["kind"] == "class" and lines["multivalued"]
 
 
@@ -97,15 +97,20 @@ def test_default_sort(spec: dict[str, Any]) -> None:
 
 
 def test_classes_cover_polymorphic_evidence_items(spec: dict[str, Any]) -> None:
-    concordance = spec["classes"]["ConcordanceItem"]
-    names = [s["name"] for s in concordance["slots"]]
-    assert "source_subject" in names and "mapping_justification" in names
-    assert "InformationEntity" in concordance["ancestors"]
+    # Evidence items: a source's own claim, the record it is on, a computed score.
+    claim = spec["classes"]["SynonymStatement"]
+    names = [s["name"] for s in claim["slots"]]
+    assert "reported_in" in names and "resolution_chains" in names
+    assert "InformationEntity" in claim["ancestors"]
+    assert "InformationEntity" in spec["classes"]["ExternalRecord"]["ancestors"]
+    assert "InformationEntity" in spec["classes"]["ComputationalScore"]["ancestors"]
     components = {s["name"]: s for s in spec["classes"]["InclusionScore"]["slots"]}["components"]
     assert components["kind"] == "class" and components["class"] == "ScoreComponent"
     assert components["multivalued"] and components["layout"] == "table"
     record = {s["name"]: s for s in spec["classes"]["BrowserRecord"]["slots"]}
-    assert record["statement"]["class"] == "BrowserStatement"
+    # The statement keeps mondo-ai's class (its `type` must match); an overlay shows it.
+    assert record["statement"]["class"] == "SieveStatement"
+    assert spec["overlays"]["SieveStatement"] == "BrowserStatement"
 
 
 def test_form_comes_from_the_form_class(spec: dict[str, Any]) -> None:
@@ -194,7 +199,7 @@ def test_tab_slot_must_be_an_enum(tmp_path: Path) -> None:
 
 def test_only_one_default_sort(tmp_path: Path) -> None:
     def edit(d: dict[str, Any]) -> None:
-        d["classes"]["BrowserStatement"]["slot_usage"]["subject_label"]["annotations"][
+        d["classes"]["BrowserRecord"]["attributes"]["subject_label"]["annotations"][
             "browser_default_sort"
         ] = "asc"
 
@@ -218,26 +223,34 @@ def test_classes_carry_their_title_template(spec: dict[str, Any]) -> None:
 
 def test_overlay_classes_add_display_hints_to_imported_classes(spec: dict[str, Any]) -> None:
     """The evidence classes come from mondo-ai unedited; overlays say how to show them."""
-    assert spec["overlays"]["ConcordanceItem"] == "ConcordanceItemView"
     assert spec["overlays"]["SieveEvidenceLine"] == "EvidenceLineView"
-    item = spec["classes"]["ConcordanceItemView"]
-    assert item["renderer"] == "mapping"
-    slots = {s["name"]: s for s in item["slots"]}
-    assert slots["source_subject"]["role"] == "source_term"
-    assert slots["source_subject_label"]["role"] == "source_term_label"
-    assert slots["id"]["layout"] == "hidden" and slots["type"]["layout"] == "hidden"
+    for claim, view in [
+        ("SynonymStatement", "SourceSynonymView"),
+        ("MappingStatement", "SourceMappingView"),
+        ("SubclassStatement", "SourceSubclassView"),
+    ]:
+        assert spec["overlays"][claim] == view
+        item = spec["classes"][view]
+        assert item["renderer"] == "mapping"
+        slots = {s["name"]: s for s in item["slots"]}
+        assert slots["resource"]["role"] == "source_id"
+        assert slots["subject"]["role"] == "source_term"
+        assert slots["object"]["role"] == "source_assertion"
+        assert slots["id"]["layout"] == "hidden" and slots["type"]["layout"] == "hidden"
 
 
 def test_the_record_page_is_laid_out_from_the_schema(spec: dict[str, Any]) -> None:
     root = {s["name"]: s for s in spec["classes"][spec["root"]]["slots"]}
-    assert root["has_evidence_lines"]["section"] == "Evidence"
+    statement = {s["name"]: s for s in spec["classes"]["BrowserStatement"]["slots"]}
+    assert statement["has_evidence_lines"]["section"] == "Evidence"
+    assert root["reference_snapshot"]["collapsed"] == "Sources, releases and rules"
     assert root["inclusion_score"]["collapsed"] == "How the score was computed"
     assert root["record_version"]["collapsed"] == "Record details"
     assert root["statement"]["layout"] == "hidden"  # it is the heading
     assert spec["lede"] == ["inclusion_score", "summary"]
     assert spec["roles"]["term"] == ["statement", "subject"]
-    assert spec["roles"]["term_label"] == ["statement", "subject_label"]
-    assert spec["title_template"].startswith("{statement.subject_label} ({statement.subject})")
+    assert spec["roles"]["term_label"] == ["subject_label"]
+    assert spec["title_template"].startswith("{subject_label} ({statement.subject})")
 
 
 def test_source_ids_are_shown_by_name(spec: dict[str, Any]) -> None:
@@ -274,8 +287,8 @@ def test_outcomes_say_what_agreeing_means(spec: dict[str, Any]) -> None:
     assert options["accepted"]["title"] == "Agree"
     assert options["rejected"]["title"] == "Disagree"
     assert options["accepted"]["meaning"] == (
-        "I agree that {statement.subject_label} ({statement.subject}) has "
-        "{statement.predicate.label} “{statement.object_label}”"
+        "I agree that {subject_label} ({statement.subject}) "
+        "{statement.predicate.label} “{object_label}”"
     )
     assert options["rejected"]["meaning"].startswith("I disagree that ")
     assert options["deferred"]["meaning"] is None
@@ -312,7 +325,7 @@ def test_the_score_visuals_find_their_values_by_role(spec: dict[str, Any]) -> No
     assert spec["roles"]["score"] == ["inclusion_score", "value"]
     assert spec["roles"]["band"] == ["inclusion_score", "band"]
     assert spec["roles"]["components"] == ["inclusion_score", "components"]
-    assert spec["roles"]["evidence"] == ["has_evidence_lines"]
+    assert spec["roles"]["evidence"] == ["statement", "has_evidence_lines"]
 
     def roles(cls: str) -> dict[str, str]:
         return {s["role"]: s["name"] for s in spec["classes"][cls]["slots"] if s.get("role")}

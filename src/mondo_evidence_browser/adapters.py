@@ -11,7 +11,6 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
-from urllib.parse import urlparse
 
 from mondo_evidence_browser.model import (
     EvidenceItem,
@@ -21,49 +20,38 @@ from mondo_evidence_browser.model import (
     claim_type_for,
 )
 
-SIMPLE_KINDS: dict[str, ItemKind] = {
-    "ConcordanceItem": ItemKind.CONCORDANCE,
-    "ComputationalResult": ItemKind.COMPUTATIONAL,
-    "TextMiningResult": ItemKind.TEXT_MINING,
-    "SieveDataItem": ItemKind.DATA_ITEM,
-    "DataItem": ItemKind.DATA_ITEM,
-    "SieveStudyResult": ItemKind.STUDY_RESULT,
-    "StudyResult": ItemKind.STUDY_RESULT,
+ITEM_KINDS: dict[str, ItemKind] = {
+    # A source's own claim of the statement, normalised to Mondo ids.
+    "SynonymStatement": ItemKind.CONCORDANCE,
+    "MappingStatement": ItemKind.CONCORDANCE,
+    "SubclassStatement": ItemKind.CONCORDANCE,
+    "ExternalRecord": ItemKind.EXTERNAL_RECORD,
+    "ComputationalScore": ItemKind.COMPUTATIONAL,
+    "Publication": ItemKind.DOCUMENT,
 }
 
 
 def _sieve_item(raw: Mapping[str, Any]) -> EvidenceItem:
-    """Normalise one mondo-ai SIEVE evidence item.
+    """Normalise one SIEVE profile evidence item; its source is the resource it is from.
 
-    >>> _sieve_item({"id": "ev_1", "type": "ConcordanceItem", "source_id": "omim"}).source
-    'omim'
+    >>> item = _sieve_item({"id": "x", "type": "SynonymStatement", "resource": "infores:omim"})
+    >>> item.kind.value, item.source
+    ('concordance', 'infores:omim')
+    >>> _sieve_item({"id": "y", "type": "Something"}).kind.value
+    'unknown'
     """
     item_type = str(raw.get("type", ""))
-    kind = SIMPLE_KINDS.get(item_type, ItemKind.UNKNOWN)
-    source: str | None = None
-    if kind is ItemKind.CONCORDANCE:
-        source = raw.get("source_id")
-    elif item_type in ("SieveDocument", "Document"):
-        subtype = raw.get("subtype") or {}
-        is_candidate = subtype.get("code") == "candidate_reference"
-        kind = ItemKind.CANDIDATE_REFERENCE if is_candidate else ItemKind.DOCUMENT
-        urls = raw.get("urls") or ()
-        if raw.get("pmid"):
-            source = "pubmed"
-        elif urls:
-            # Web pages (EI.CUSTOM.001) are attributed to their host; the resource
-            # registry maps hosts such as en.wikipedia.org to a resource.
-            source = urlparse(urls[0]).hostname
-    elif item_type == "AgentContribution":
-        contributor = raw.get("contributor") or {}
-        is_org = contributor.get("subtype") == "organization"
-        kind = ItemKind.ORGANISATIONAL_DECISION if is_org else ItemKind.EXPERT_JUDGEMENT
-        source = contributor.get("id")
-    return EvidenceItem(id=raw.get("id"), kind=kind, type=item_type, source=source, raw=raw)
+    return EvidenceItem(
+        id=raw.get("id"),
+        kind=ITEM_KINDS.get(item_type, ItemKind.UNKNOWN),
+        type=item_type,
+        source=raw.get("resource"),
+        raw=raw,
+    )
 
 
 def _sieve_line(raw: Mapping[str, Any]) -> EvidenceLine:
-    """Normalise one mondo-ai SIEVE evidence line."""
+    """Normalise one SIEVE evidence line."""
     score = raw.get("score_of_evidence_provided")
     confidence = raw.get("confidence")
     return EvidenceLine(
@@ -74,43 +62,78 @@ def _sieve_line(raw: Mapping[str, Any]) -> EvidenceLine:
         confidence=float(confidence) if confidence is not None else None,
         items=tuple(_sieve_item(i) for i in raw.get("has_evidence_items") or ()),
         raw=raw,
+        cluster=raw.get("independence_cluster"),
     )
 
 
-def _matches_sieve_v1(raw: Mapping[str, Any]) -> bool:
+def _record_label(statement: Mapping[str, Any], record_id: str) -> str | None:
+    """The label of a source record the evidence carries, by its id.
+
+    Mappings point at another source's record; the packet carries that record (an
+    ``ExternalRecord``, on a line or as what a source claim was ``reported_in``).
+
+    >>> line = {"has_evidence_items": [{"type": "ExternalRecord", "id": "OMIM:1", "label": "x"}]}
+    >>> _record_label({"has_evidence_lines": [line]}, "OMIM:1")
+    'x'
+    """
+    for line in statement.get("has_evidence_lines") or ():
+        for item in line.get("has_evidence_items") or ():
+            for found in (item, *(item.get("reported_in") or ())):
+                if (
+                    isinstance(found, Mapping)
+                    and found.get("type") == "ExternalRecord"
+                    and found.get("id") == record_id
+                    and found.get("label")
+                ):
+                    return str(found["label"])
+    return None
+
+
+def _matches_sieve_profile(raw: Mapping[str, Any]) -> bool:
     statement = raw.get("statement")
     return (
         isinstance(raw.get("id"), str)
         and isinstance(statement, Mapping)
         and isinstance(statement.get("predicate"), Mapping)
-        and "has_evidence_lines" in raw
+        and "has_evidence_lines" in statement
     )
 
 
-def _adapt_sieve_v1(raw: Mapping[str, Any]) -> EvidenceRecord:
-    """mondo-ai snake_case SIEVE packets (``packet_store*/packets_*.jsonl``).
+def _adapt_sieve_profile(raw: Mapping[str, Any]) -> EvidenceRecord:
+    """mondo-ai's SIEVE profile packets (``packet_store*/packets_*.jsonl.gz``).
 
-    Those packets do not say which channel proposed the statement. All of them come
-    from mondo-ai's concordance pipeline, so the adapter records that channel.
+    The statement carries its evidence lines, score and review state. It names its
+    subject and object by id only; the build adds the Mondo term's label.
+
+    >>> record = adapt({"id": "mondoai:pkt/1", "statement": {
+    ...     "id": "mondoai:st/1", "type": "SynonymStatement", "subject": "MONDO:1",
+    ...     "predicate": {"code": "oboInOwl:hasExactSynonym", "label": "has exact synonym"},
+    ...     "object": "x", "proposing_channel": "SOURCE_INGEST", "has_evidence_lines": []}})
+    >>> record.claim_type, record.proposing_channel, record.object_label
+    ('C003', 'SOURCE_INGEST', 'x')
     """
     statement = raw["statement"]
     predicate = statement["predicate"]
     code = predicate.get("code") or ""
+    claim_type = claim_type_for(code)
+    obj = statement.get("object") or ""
     return EvidenceRecord(
         packet_id=raw["id"],
         statement_id=statement.get("id"),
         subject=statement.get("subject") or "",
-        subject_label=statement.get("subject_label"),
+        subject_label=None,
         predicate=code,
         predicate_label=predicate.get("label"),
-        object=statement.get("object") or "",
-        object_label=statement.get("object_label"),
+        object=obj,
+        # A synonym's object is its text. Other objects are ids: a source record the
+        # evidence carries is labelled from it; a Mondo term, by the build.
+        object_label=obj if claim_type == "C003" else _record_label(statement, obj),
         statement_text=statement.get("statement_text"),
-        claim_type=claim_type_for(code),
-        proposing_channel="mondo-ai-concordance",
-        stored_status=raw.get("status"),
-        lines=tuple(_sieve_line(line) for line in raw.get("has_evidence_lines") or ()),
-        adapter="mondo-ai-sieve-v1",
+        claim_type=claim_type,
+        proposing_channel=statement.get("proposing_channel") or "unknown",
+        stored_status=statement.get("review_state"),
+        lines=tuple(_sieve_line(line) for line in statement.get("has_evidence_lines") or ()),
+        adapter="mondo-ai-sieve-profile",
         raw=raw,
     )
 
@@ -124,7 +147,9 @@ class Adapter:
     convert: Callable[[Mapping[str, Any]], EvidenceRecord]
 
 
-ADAPTERS: tuple[Adapter, ...] = (Adapter("mondo-ai-sieve-v1", _matches_sieve_v1, _adapt_sieve_v1),)
+ADAPTERS: tuple[Adapter, ...] = (
+    Adapter("mondo-ai-sieve-profile", _matches_sieve_profile, _adapt_sieve_profile),
+)
 
 
 def adapt(raw: Mapping[str, Any]) -> EvidenceRecord | None:

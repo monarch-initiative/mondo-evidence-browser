@@ -621,3 +621,247 @@ property_value: skos:exactMatch MEDGEN:1896189
 property_value: skos:exactMatch OMIM:621369
 property_value: skos:exactMatch UMLS:C6065960
 property_value: terms:creator https://orcid.org/0000-0002-7638-4659
+
+[Term]
+id: MONDO:0004976
+name: amyotrophic lateral sclerosis
+def: "Amyotrophic lateral sclerosis (ALS) is a neurodegenerative disease characterized by progressive muscular paralysis reflecting degeneration of motor neurons in the primary motor cortex, corticospinal tracts, brainstem and spinal cord." [Orphanet:803]
+comment: https://github.com/monarch-initiative/mondo/issues/8505
+subset: clingen {source="MONDO:CLINGEN"}
+subset: doid_rare {source="DOID:332"}
+subset: gard_rare {source="GARD:0005786", source="MONDO:GARD"}
+subset: nord_rare {source="MONDO:NORD", source="NORD:57"}
+subset: ordo_disorder {source="Orphanet:803"}
+subset: orphanet_rare {source="Orphanet:803"}
+subset: otar {source="MONDO:OTAR"}
+subset: rare
+synonym: "ALS" EXACT ABBREVIATION [DOID:332, NCIT:C34373, Orphanet:803]
+synonym: "amyotrophic lateral sclerosis" EXACT [DOID:332, ICD10CM:G12.21, icd11.foundation:1982355687, NCIT:C34373, Orphanet:803] {OMO:0002001="https://w3id.org/information-resource-registry/clingen"}
+synonym: "Charcot disease" EXACT [Orphanet:803]
+synonym: "Lou Gehrig disease" EXACT [NCIT:C34373, Orphanet:803]
+xref: birnlex:12566 {source="EFO:0000253"}
+xref: DOID:332 {source="EFO:0000253", source="MONDO:equivalentTo"}
+xref: GARD:0005786 {source="MONDO:GARD"}
+xref: HP:0007354 {source="MONDO:otherHierarchy"}
+xref: ICD10CM:G12.21 {source="MONDO:equivalentTo", source="DOID:332", source="https://orcid.org/0000-0002-1780-5230", source="https://orcid.org/0000-0002-2842-8645"}
+xref: icd11.foundation:1982355687 {source="MONDO:equivalentTo", source="Orphanet:803"}
+xref: ICD9:335.20 {source="EFO:0000253", source="MONDO:equivalentTo", source="MONDO:i2s", source="DOID:332"}
+xref: MedDRA:10002026 {source="Orphanet:803", source="Orphanet:803/e"}
+xref: MEDGEN:274 {source="MONDO:equivalentTo", source="MONDO:MEDGEN"}
+xref: MESH:D000690 {source="EFO:0000253", source="MONDO:equivalentTo", source="Orphanet:803", source="DOID:332", source="Orphanet:803/e"}
+xref: NANDO:1200002 {source="MONDO:NANDO", source="https://orcid.org/0000-0003-0011-764X", source="https://orcid.org/0000-0002-0170-9172"}
+xref: NCIT:C34373 {source="EFO:0000253", source="MONDO:equivalentTo", source="MONDO:exact-label-match", source="DOID:332"}
+xref: NORD:57 {source="MONDO:NORD"}
+xref: Orphanet:803 {source="MONDO:equivalentTo", source="DOID:332"}
+xref: SCTID:86044005 {source="EFO:0000253", source="MONDO:equivalentTo", source="DOID:332"}
+xref: UMLS:C0002736 {source="MONDO:equivalentTo", source="MONDO:MEDGEN", source="MEDGEN:274"}
+is_a: MONDO:0003182 {source="Wikipedia:Anterior_horn_disease"} ! anterior horn disorder
+is_a: MONDO:0020128 {source="DOID:332", source="ICD10CM:G12.21", source="MESH:D000690", source="MONDO:Redundant", source="Orphanet:803", source="icd11.foundation:1982355687"} ! motor neuron disorder
+relationship: curated_content_resource https://search.clinicalgenome.org/kb/conditions/MONDO:0004976 {source="MONDO:CLINGEN"}
+relationship: disease_has_feature HP:0007354 ! Amyotrophic lateral sclerosis
+property_value: curated_content_resource "https://www.malacards.org/card/frontotemporal_dementia_and_or_amyotrophic_lateral_sclerosis_7" xsd:anyURI {source="MONDO:MalaCards"}
+property_value: skos:closeMatch MEDDRA:10002026
+property_value: skos:exactMatch DOID:332
+property_value: skos:exactMatch icd10cm:G12.21
+property_value: skos:exactMatch icd11.foundation:1982355687
+property_value: skos:exactMatch MEDGEN:274
+property_value: skos:exactMatch MESH:D000690
+property_value: skos:exactMatch NCIT:C34373
+property_value: skos:exactMatch Orphanet:803
+property_value: skos:exactMatch SCTID:86044005
+property_value: skos:exactMatch UMLS:C0002736
+
+[Term]
+id: MONDO:0008219
+name: pemphigus vulgaris
+def: "Pemphigus is a group of chronic autoimmune skin diseases characterized by blister formations on the outer layer of the skin and the mucous membranes. Three clinical forms have been characterized, of which pemphigus vulgaris is the most frequent (75%)." [Orphanet:704]
+comment: Editor note: check familial vs acquired
+subset: doid_rare {source="DOID:0060851"}
+subset: gard_rare {source="GARD:0007355", source="MONDO:GARD"}
+subset: nord_rare {source="MONDO:NORD"}
+subset: ordo_disorder {source="Orphanet:704"}
+subset: orphanet_rare {source="Orphanet:704"}
+subset: otar {source="MONDO:OTAR"}
+subset: rare
+xref: DOID:0060851 {source="MONDO:equivalentTo"}
+xref: EFO:0004719 {source="MONDO:equivalentTo", source="MONDO:EFO"}
+xref: GARD:0007355 {source="MONDO:GARD"}
+xref: ICD10CM:L10.0 {source="DOID:0060851", source="MONDO:equivalentTo", source="Orphanet:704", source="Orphanet:704/e", source="https://orcid.org/0000-0002-2842-8645"}
+xref: icd11.foundation:278358681 {source="MONDO:equivalentTo", source="Orphanet:704"}
+xref: MedDRA:10052802 {source="Orphanet:704", source="Orphanet:704/e"}
+xref: MEDGEN:10621 {source="MONDO:equivalentTo", source="MONDO:MEDGEN"}
+xref: MESH:C536645 {source="MONDO:equivalentTo", source="https://github.com/monarch-initiative/mondo/issues/2210"}
+xref: NANDO:1200229 {source="MONDO:NANDO", source="https://orcid.org/0000-0003-0011-764X", source="https://orcid.org/0000-0002-0170-9172"}
+xref: NCIT:C34910 {source="MONDO:equivalentTo", source="EFO:0004719"}
+xref: OMIM:169610 {source="DOID:0060851", source="MONDO:equivalentTo", source="Orphanet:704", source="GARD:0004270", source="Orphanet:704/btnt"}
+xref: Orphanet:704 {source="DOID:0060851", source="MONDO:equivalentTo", source="GARD:0004270", source="OMIM:169610"}
+xref: SCTID:49420001 {source="MONDO:equivalentTo", source="EFO:0004719"}
+xref: UMLS:C0030809 {source="MONDO:equivalentTo", source="MONDO:MEDGEN", source="MEDGEN:10621"}
+is_a: MONDO:0006594 {source="DOID:0060851", source="EFO:0004719", source="ICD10CM:L10.0", source="NCIT:C34910", source="icd11.foundation:278358681"} ! pemphigus
+property_value: curated_content_resource "https://www.malacards.org/card/pemphigus_vulgaris_familial" xsd:anyURI {source="MONDO:MalaCards"}
+property_value: skos:closeMatch MEDDRA:10052802
+property_value: skos:exactMatch DOID:0060851
+property_value: skos:exactMatch EFO:0004719
+property_value: skos:exactMatch icd10cm:L10.0
+property_value: skos:exactMatch icd11.foundation:278358681
+property_value: skos:exactMatch MEDGEN:10621
+property_value: skos:exactMatch MESH:C536645
+property_value: skos:exactMatch NCIT:C34910
+property_value: skos:exactMatch OMIM:169610
+property_value: skos:exactMatch Orphanet:704
+property_value: skos:exactMatch SCTID:49420001
+property_value: skos:exactMatch UMLS:C0030809
+
+[Term]
+id: MONDO:0000001
+name: disease
+def: "A disease is a disposition to undergo pathological processes that exists in an organism because of one or more disorders in that organism." [OGMS:0000031]
+subset: ordo_disorder {source="Orphanet:377788"}
+synonym: "condition" EXACT [NCIT:C2991]
+synonym: "disease" EXACT [DOID:4, NCIT:C2991, Orphanet:377788]
+synonym: "disease or disorder" EXACT [NCIT:C2991]
+synonym: "disease or disorder, non-neoplastic" EXACT [NCIT:C2991]
+synonym: "diseases" EXACT [NCIT:C2991]
+synonym: "diseases and disorders" EXACT [NCIT:C2991]
+synonym: "disorder" EXACT [NCIT:C2991]
+synonym: "disorders" EXACT [NCIT:C2991]
+synonym: "medical condition" EXACT []
+synonym: "other disease" EXACT [NCIT:C2991]
+xref: DOID:4 {source="MONDO:equivalentTo", source="EFO:0000408"}
+xref: ICD9:799.9 {source="MONDO:relatedTo", source="MONDO:i2s"}
+xref: MEDGEN:4347 {source="MONDO:equivalentTo", source="MONDO:MEDGEN"}
+xref: MESH:D004194 {source="MONDO:equivalentTo", source="DOID:4", source="EFO:0000408"}
+xref: NCIT:C2991 {source="MONDO:equivalentTo", source="DOID:4"}
+xref: OGMS:0000031 {source="MONDO:equivalentTo"}
+xref: Orphanet:377788 {source="MONDO:equivalentTo"}
+xref: SCTID:64572001 {source="MONDO:equivalentTo", source="DOID:4", source="EFO:0000408"}
+xref: UMLS:C0012634 {source="MEDGEN:4347", source="MONDO:equivalentTo", source="MONDO:MEDGEN"}
+is_a: BFO:0000016 ! disposition
+property_value: skos:exactMatch DOID:4
+property_value: skos:exactMatch MEDGEN:4347
+property_value: skos:exactMatch MESH:D004194
+property_value: skos:exactMatch NCIT:C2991
+property_value: skos:exactMatch Orphanet:377788
+property_value: skos:exactMatch SCTID:64572001
+property_value: skos:exactMatch UMLS:C0012634
+
+[Term]
+id: MONDO:0024237
+name: inherited neurodegenerative disorder
+def: "An inherited disorder characterized by progressive degeneration and atrophy of the nervous system." [NCIT:C97073]
+subset: clingen {source="MONDO:CLINGEN"}
+subset: disease_grouping
+subset: gard_rare {source="GARD:0020280", source="MONDO:GARD"}
+subset: ordo_group_of_disorders {source="Orphanet:183500"}
+subset: otar {source="MONDO:OTAR"}
+subset: rare
+synonym: "genetic neurodegenerative disease" EXACT [MONDO:0015952, MONDO:patterns/genetic, Orphanet:183500]
+synonym: "hereditary neurodegenerative disease" EXACT [MONDO:patterns/hereditary]
+synonym: "hereditary neurodegenerative disorder" EXACT [NCIT:C97073]
+xref: GARD:0020280 {source="MONDO:GARD"}
+xref: MEDGEN:1825988 {source="MONDO:equivalentTo", source="MONDO:MEDGEN"}
+xref: MESH:D020271 {source="MONDO:equivalentTo"}
+xref: NCIT:C97073 {source="MONDO:equivalentTo"}
+xref: Orphanet:183500 {source="MONDO:equivalentTo"}
+xref: UMLS:C5680568 {source="MONDO:equivalentTo", source="MONDO:MEDGEN", source="MEDGEN:1825988"}
+is_a: MONDO:0005559 {source="MESH:D020271", source="MONDO:Redundant", source="NCIT:C97073"} ! neurodegenerative disease
+is_a: MONDO:0100545 ! hereditary neurological disease
+intersection_of: MONDO:0005559 ! neurodegenerative disease
+intersection_of: has_characteristic MONDO:0021152 ! inherited
+relationship: curated_content_resource https://search.clinicalgenome.org/kb/conditions/MONDO:0024237 {source="MONDO:CLINGEN"}
+relationship: excluded_subClassOf MONDO:0002320 {source="NCIT:C97073", source="https://orcid.org/0000-0001-5208-3432"} ! congenital nervous system disorder
+property_value: curated_content_resource "https://www.malacards.org/card/genetic_neurodegenerative_disease" xsd:anyURI {source="MONDO:MalaCards"}
+property_value: skos:exactMatch MEDGEN:1825988
+property_value: skos:exactMatch MESH:D020271
+property_value: skos:exactMatch NCIT:C97073
+property_value: skos:exactMatch Orphanet:183500
+property_value: skos:exactMatch UMLS:C5680568
+
+[Term]
+id: MONDO:0020128
+name: motor neuron disorder
+def: "Neurological disease involving the motor neuron." [https://orcid.org/0000-0001-6330-7526, MONDO:patterns/location_top]
+subset: disease_grouping
+subset: gard_rare {source="GARD:0019477", source="MONDO:GARD"}
+subset: ordo_group_of_disorders {source="Orphanet:98503"}
+subset: otar {source="MONDO:OTAR"}
+subset: rare
+synonym: "anterior horn cell disease" EXACT [icd11.foundation:661720689, Orphanet:98503]
+synonym: "disease of motor neuron" EXACT [MONDO:patterns/location_top]
+synonym: "disease or disorder of motor neuron" EXACT []
+synonym: "disorder of motor neuron" EXACT [MONDO:patterns/location_top]
+synonym: "motor neuron disease" EXACT [DOID:231, ICD10CM:G12.2, icd11.foundation:661720689, MONDO:0005270, MONDO:patterns/location, Orphanet:98503]
+synonym: "motor neuron disease or disorder" EXACT [MONDO:design_pattern, MONDO:patterns/location]
+xref: DOID:231 {source="EFO:0003782", source="MONDO:equivalentTo"}
+xref: EFO:0003782 {source="MONDO:equivalentTo", source="MONDO:EFO"}
+xref: GARD:0019477 {source="MONDO:GARD"}
+xref: ICD10CM:G12.2 {source="Orphanet:98503", source="MONDO:equivalentTo", source="DOID:231", source="Orphanet:98503/e"}
+xref: icd11.foundation:661720689 {source="Orphanet:98503", source="MONDO:equivalentTo", source="https://orcid.org/0000-0002-3458-4839"}
+xref: ICD9:335.2 {source="EFO:0003782", source="DOID:231"}
+xref: ICD9:335.8 {source="MONDO:relatedTo", source="MONDO:i2s"}
+xref: ICD9:335.9 {source="MONDO:equivalentTo", source="MONDO:i2s"}
+xref: MedDRA:10028003 {source="Orphanet:98503", source="Orphanet:98503/e"}
+xref: MEDGEN:38785 {source="MONDO:equivalentTo", source="MONDO:MEDGEN"}
+xref: MESH:D016472 {source="EFO:0003782", source="Orphanet:98503", source="MONDO:equivalentTo", source="DOID:231", source="Orphanet:98503/e"}
+xref: Orphanet:98503 {source="MONDO:equivalentTo"}
+xref: SCTID:37340000 {source="EFO:0003782", source="MONDO:equivalentTo", source="DOID:231"}
+xref: UMLS:C0085084 {source="MONDO:equivalentTo", source="MONDO:MEDGEN", source="MEDGEN:38785"}
+is_a: MONDO:0005559 {source="DOID:231", source="EFO:0003782", source="https://github.com/monarch-initiative/mondo/issues/1588"} ! neurodegenerative disease
+is_a: MONDO:0019056 {source="MESH:D016472", source="Orphanet:98503"} ! neuromuscular disease
+intersection_of: MONDO:0000001 ! disease
+intersection_of: disease_has_location CL:0000100 ! motor neuron
+relationship: disease_has_location CL:0000100 ! motor neuron
+property_value: curated_content_resource "https://www.malacards.org/card/motor_neuron_disease" xsd:anyURI {source="MONDO:MalaCards"}
+property_value: skos:closeMatch MEDDRA:10028003
+property_value: skos:exactMatch DOID:231
+property_value: skos:exactMatch EFO:0003782
+property_value: skos:exactMatch icd10cm:G12.2
+property_value: skos:exactMatch icd11.foundation:661720689
+property_value: skos:exactMatch MEDGEN:38785
+property_value: skos:exactMatch MESH:D016472
+property_value: skos:exactMatch Orphanet:98503
+property_value: skos:exactMatch SCTID:37340000
+property_value: skos:exactMatch UMLS:C0085084
+property_value: terms:conformsTo http://purl.obolibrary.org/obo/mondo/patterns/location.yaml
+property_value: terms:conformsTo location:top.yaml
+
+[Term]
+id: MONDO:0004739
+name: urea cycle disorder
+def: "A genetic inborn error of metabolism characterized by the deficiency of one of the enzymes necessary for the urea cycle. It results in accumulation of ammonia in the body." [NCIT:P378]
+subset: disease_grouping
+subset: doid_rare {source="DOID:9267"}
+subset: gard_rare {source="GARD:0007837", source="MONDO:GARD"}
+subset: ncit_rare {source="NCIT:C84785"}
+subset: ordo_group_of_disorders {source="Orphanet:79167"}
+subset: otar {source="MONDO:OTAR"}
+subset: rare
+synonym: "disorder of urea cycle metabolism" EXACT [DOID:9267, ICD9CM:270.6, NCIT:C84785]
+synonym: "inborn disorder of urea cycle metabolism and ammonia detoxification" EXACT [MONDO:0019217]
+synonym: "inborn urea cycle disorder" EXACT [NCIT:C84785]
+synonym: "UCD" RELATED ABBREVIATION [GARD:0007837]
+synonym: "urea cycle disorders" EXACT [GARD:0007837]
+synonym: "urea cycle metabolism disorder" EXACT [NCIT:C84785]
+xref: DOID:9267 {source="MONDO:equivalentTo"}
+xref: GARD:0007837 {source="MONDO:GARD"}
+xref: ICD9:270.6 {source="MONDO:equivalentTo", source="MONDO:i2s", source="DOID:9267"}
+xref: MEDGEN:57586 {source="MONDO:equivalentTo", source="MONDO:MEDGEN"}
+xref: MESH:D056806 {source="MONDO:equivalentTo", source="DOID:9267"}
+xref: NANDO:1200802 {source="MONDO:NANDO", source="https://orcid.org/0000-0003-0011-764X", source="https://orcid.org/0000-0002-0170-9172"}
+xref: NCIT:C84785 {source="MONDO:equivalentTo", source="DOID:9267"}
+xref: Orphanet:79167 {source="MONDO:equivalentTo"}
+xref: SCTID:36444000 {source="MONDO:equivalentTo", source="DOID:9267"}
+xref: UMLS:C0154246 {source="MONDO:equivalentTo", source="MONDO:MEDGEN", source="MEDGEN:57586"}
+is_a: MONDO:0004736 {source="DOID:9267", source="MESH:D056806", source="MONDO:Entailed", source="MONDO:Redundant"} ! inborn disorder of amino acid metabolism
+intersection_of: MONDO:0004736 ! inborn disorder of amino acid metabolism
+intersection_of: disease_has_basis_in_disruption_of GO:0000050 ! urea cycle
+relationship: disease_has_basis_in_disruption_of GO:0000050 ! urea cycle
+property_value: curated_content_resource "https://www.malacards.org/card/disorder_of_urea_cycle_metabolism_and_ammonia_detoxification" xsd:anyURI {source="MONDO:MalaCards"}
+property_value: curated_content_resource "https://www.malacards.org/card/urea_cycle_disorder" xsd:anyURI {source="MONDO:MalaCards"}
+property_value: skos:exactMatch DOID:9267
+property_value: skos:exactMatch MEDGEN:57586
+property_value: skos:exactMatch MESH:D056806
+property_value: skos:exactMatch NCIT:C84785
+property_value: skos:exactMatch Orphanet:79167
+property_value: skos:exactMatch SCTID:36444000
+property_value: skos:exactMatch UMLS:C0154246

@@ -90,46 +90,57 @@ classes:
   BrowserRecord:
     is_a: EvidencePacket
     description: >-
-      One evidence record: a statement, its evidence lines, and what the browser
-      computes about it.
+      One evidence record: a SIEVE evidence packet (its statement with the evidence
+      lines, and the reference snapshot its score was computed with), and what the
+      browser computes about it.
     tree_root: true
     annotations:
       browser_root: true
-      browser_title: "{statement.subject_label} ({statement.subject}) has {statement.predicate.label} “{statement.object_label}”"
+      browser_title: "{subject_label} ({statement.subject}) {statement.predicate.label} “{object_label}”"
     slot_usage:
       id:
         title: Record ID
         annotations:
           browser_key: true
           browser_collapsed: Record details
+      type:
+        annotations:
+          browser_layout: hidden
       statement:
-        range: BrowserStatement
         annotations:
-          browser_layout: hidden  # it is the heading
-      status:
-        title: Status in the evidence packet
-        description: The packet's own curation status, set by mondo-ai, not the browser's review status.
-        annotations:
-          browser_collapsed: Record details
-      has_evidence_lines:
-        title: Evidence lines
-        annotations:
-          browser_role: evidence
-          browser_preview: 2
-          browser_section: Evidence
-      evidence_synthesis:
+          browser_layout: hidden  # it is the heading; its evidence lines are a section
+      version:
+        title: Packet built
+        description: When mondo-ai built this version of the packet.
         annotations:
           browser_collapsed: Record details
-      curated_by:
+      reference_snapshot:
+        title: References
+        description: >-
+          The sources, releases, methods and aggregation rules the evidence and its
+          score refer to, frozen with the packet.
         annotations:
-          browser_collapsed: Record details
-      created:
-        annotations:
-          browser_collapsed: Record details
-      updated:
-        annotations:
-          browser_collapsed: Record details
+          browser_collapsed: Sources, releases and rules
     attributes:
+      subject_label:
+        title: Term label
+        description: The Mondo term's label in the Mondo release compared against.
+        annotations:
+          browser_layout: hidden  # in the heading
+          browser_role: term_label
+          browser_column: 2
+          browser_sortable: true
+          browser_search: true
+      object_label:
+        title: Value
+        description: >-
+          What the statement says about the term: a synonym's text, or the label of
+          the term or record it points to.
+        annotations:
+          browser_layout: hidden  # in the heading
+          browser_column: 4
+          browser_sortable: true
+          browser_search: true
       mondo_membership:
         title: In Mondo?
         range: MondoMembership
@@ -144,7 +155,7 @@ classes:
           browser_collapsed: Record details
       claim_type:
         title: Claim type
-        range: ClaimType
+        range: MondoClaimType
         description: Mondo claim type (requirements CT form, D-039).
         annotations:
           browser_column: 5
@@ -180,15 +191,17 @@ classes:
         title: Record version
         required: true
         description: >-
-          Content hash of the packet, ignoring created/updated. A sign-off applies to
-          one version (D-051).
+          Content hash of the packet, ignoring the dates of the pipeline run. A
+          sign-off applies to one version (D-051).
         annotations:
           browser_collapsed: Record details
           browser_role: version
 
   BrowserStatement:
     is_a: SieveStatement
-    description: The statement as shown in the browser.
+    description: How the browser shows a record's statement (mondo-ai's class, unedited).
+    annotations:
+      browser_overlay: true
     slot_usage:
       subject:
         title: Mondo term
@@ -198,39 +211,63 @@ classes:
           browser_sortable: true
           browser_search: true
           browser_format: curie
-      subject_label:
-        title: Term label
-        annotations:
-          browser_role: term_label
-          browser_column: 2
-          browser_sortable: true
-          browser_search: true
       predicate:
         title: Predicate
         annotations:
           browser_column: 3
           browser_field: label
           browser_filter: true
+      object:
+        annotations:
+          browser_layout: hidden  # shown as the record's Value (object_label)
       statement_text:
         annotations:
           browser_role: statement_text  # the heading when the title template cannot be filled
-      object_label:
-        title: Value
+      review_state:
+        title: Review state in the evidence packet
+        description: >-
+          The packet's own review state, set by mondo-ai; not the browser's review
+          status.
         annotations:
-          browser_column: 4
-          browser_sortable: true
-          browser_search: true
+          browser_collapsed: Record details
+      proposing_channel:
+        annotations:
+          browser_collapsed: Record details
+      has_evidence_lines:
+        title: Evidence lines
+        annotations:
+          browser_role: evidence
+          browser_preview: 2
+          browser_section: Evidence
+      has_evidence:
+        title: Other evidence
+        annotations:
+          browser_collapsed: Other evidence
+      contributions:
+        annotations:
+          browser_collapsed: Record details
+      score:
+        annotations:
+          browser_layout: hidden  # the inclusion score
+      strength:
+        annotations:
+          browser_layout: hidden  # the inclusion score's band
+      direction:
+        annotations:
+          browser_layout: hidden  # the inclusion score's band
 
   InclusionScore:
     description: >-
-      How strongly the evidence supports including the statement in Mondo (D-063).
-      Each evidence line contributes a weight w = d × s × q × c: its direction, the
-      strength of that kind of evidence for this claim type, the quality or trust of
-      its source, and the confidence that it was read correctly. Lines from sources
-      that depend on each other form one independence cluster, and only the strongest
-      line of a cluster counts. The weights are added to the claim prior and scaled:
-      S = tanh((L0 + k × Σw) / 2), which runs from -1 (the evidence disputes the
-      statement) through 0 (no net evidence) to +1 (it supports it).
+      How strongly the evidence supports including the statement in Mondo (D-063),
+      as mondo-ai computed it with the claim type's aggregation rule, frozen in the
+      packet. Each evidence line contributes a weight w = d × s × q × c: its
+      direction, its strength, the quality rating of its source, and the confidence
+      that it was read correctly. Lines in the same independence cluster depend on
+      each other, and only the strongest line of a cluster counts. The weights are
+      added to the claim prior and scaled: S = tanh((L0 + k × Σw) / 2), which runs
+      from -1 (the evidence disputes the statement) through 0 (no net evidence) to +1
+      (it supports it). The browser recomputes S from the packet's own rule to show
+      these steps, and refuses a packet whose stored score does not match.
     annotations:
       browser_explain: true
       browser_renderer: score
@@ -239,7 +276,7 @@ classes:
         title: Verdict
         description: >-
           What the evidence amounts to in a line: independent sources for and against,
-          by name, the score and its band, and whether the rule is calibrated yet.
+          by name, and the score and its band.
         annotations:
           browser_role: lede
           browser_layout: hidden  # shown under the heading, not again in the maths
@@ -247,8 +284,8 @@ classes:
         title: Score
         range: float
         description: >-
-          The inclusion score S, from -1 (disputed) to +1 (supported). Absent when no
-          rule covers the claim type.
+          The inclusion score S, from -1 (disputed) to +1 (supported), as stored in the
+          packet. Absent when the packet has no rule for its claim type.
         annotations:
           browser_role: score
           browser_column: 0
@@ -257,12 +294,13 @@ classes:
           browser_format: score
       band:
         title: Band
-        description: Categorical label derived from score bands (D-047).
+        description: >-
+          Categorical label from the rule's strength bands and the score's sign (D-047).
         annotations:
           browser_role: band
       rule_id:
         title: Rule
-        description: The declared aggregation rule that produced the score (D-048).
+        description: The aggregation rule in the packet that produced the score (D-048).
         annotations:
           browser_role: rule
       rule_version:
@@ -271,8 +309,8 @@ classes:
         annotations:
           browser_role: rule_version
       as_of:
-        title: Levels as of
-        description: Date of the quality and trust levels used (D-049, D-060).
+        title: Packet built
+        description: When mondo-ai built the packet the score is stored in.
       claim_prior:
         title: Claim prior (L0)
         range: float
@@ -320,8 +358,8 @@ classes:
       kind:
         title: Kind
         description: >-
-          What kind of evidence the line is, e.g. concordance (another source asserts
-          the same statement) or expert judgement.
+          What kind of evidence the line is, e.g. concordance (a source asserts the
+          same statement) or computational (a lexical match).
         annotations:
           browser_role: kind
       source:
@@ -340,16 +378,16 @@ classes:
         title: Strength (s)
         range: float
         description: >-
-          How strong this kind of evidence is for this claim type, 0 to 1 (D-054).
+          The line's strength, 0 to 1, as the packet states it (D-054).
       source_prior:
         title: Source prior (q)
         range: float
         description: >-
-          Quality of the source resource, or trust in the agent for a judgement, 0 to 1
-          (D-060, D-049, D-052).
+          The quality rating of the line's source in the packet's reference snapshot,
+          0 to 1, or the rule's default for an unrated source (D-060).
       source_prior_basis:
         title: q from
-        description: Where the source prior came from, e.g. the resource registry.
+        description: Where the source prior came from.
       confidence:
         title: Confidence (c)
         range: float
@@ -371,8 +409,8 @@ classes:
           browser_role: cluster
           browser_labels: resources
         description: >-
-          Lines from sources that derive from each other share a cluster; only the
-          strongest line of a cluster counts (D-046).
+          Lines that depend on each other share a cluster, as the packet assigns them;
+          only the strongest line of a cluster counts (D-046).
       counted:
         title: Counted
         range: boolean
@@ -539,58 +577,64 @@ classes:
         annotations:
           browser_role: strength
       score_of_evidence_provided:
-        title: Score in the evidence packet
-        annotations:
-          browser_layout: hidden  # not the inclusion score; see the score maths
+        title: Line strength (s)
+        description: The line's strength, which enters the score as s.
       has_evidence_items:
         title: Evidence
         annotations:
           browser_role: items
 
-  ConcordanceItemView:
-    is_a: ConcordanceItem
+  SourceSynonymView:
+    is_a: SynonymStatement
     description: >-
-      How the browser shows concordance evidence: the Mondo term and the source's
-      term side by side, with where the mapping comes from.
+      A source's own synonym, as evidence: the Mondo term and the source's record
+      side by side, and what the source asserts.
     annotations:
       browser_overlay: true
       browser_renderer: mapping
-    slot_usage:
+    slot_usage: &source_claim
       id:
         annotations:
           browser_layout: hidden
       type:
         annotations:
           browser_layout: hidden
-      evidence_item_type:
-        annotations:
-          browser_layout: hidden
-      description:
-        annotations:
-          browser_layout: hidden
-      source_name:
+      resource:
         title: Source
         annotations:
-          browser_role: source_name
-      source_id:
-        annotations:
           browser_role: source_id
-      source_subject:
-        title: Source term
+      subject:
+        title: Source record
         annotations:
           browser_role: source_term
-      source_subject_label:
-        title: Label in the source
+      object:
+        title: The source asserts
         annotations:
-          browser_role: source_term_label
-      mapping_justification:
-        title: Mapping from
+          browser_role: source_assertion
+      predicate:
         annotations:
-          browser_role: via
+          browser_role: mapping_predicate
+          browser_field: label
+
+  SourceMappingView:
+    is_a: MappingStatement
+    description: A source's own mapping, as evidence (see SourceSynonymView).
+    annotations:
+      browser_overlay: true
+      browser_renderer: mapping
+    slot_usage: *source_claim
+
+  SourceSubclassView:
+    is_a: SubclassStatement
+    description: A source's own subclass assertion, as evidence (see SourceSynonymView).
+    annotations:
+      browser_overlay: true
+      browser_renderer: mapping
+    slot_usage: *source_claim
 
 enums:
 
-  ClaimType:
+  MondoClaimType:
     description: Mondo claim types (requirements CT form, D-039).
     permissible_values:
       C001:
@@ -640,12 +684,12 @@ enums:
         title: Agree
         description: The claim is in Mondo.
         annotations:
-          browser_meaning: "I agree that {statement.subject_label} ({statement.subject}) has {statement.predicate.label} “{statement.object_label}”"
+          browser_meaning: "I agree that {subject_label} ({statement.subject}) {statement.predicate.label} “{object_label}”"
       rejected:
         title: Disagree
         description: The claim stays out of, or is removed from, Mondo. Kept on record.
         annotations:
-          browser_meaning: "I disagree that {statement.subject_label} ({statement.subject}) has {statement.predicate.label} “{statement.object_label}”"
+          browser_meaning: "I disagree that {subject_label} ({statement.subject}) {statement.predicate.label} “{object_label}”"
       controversial:
         title: Controversial
         description: Kept, with disputing evidence acknowledged.

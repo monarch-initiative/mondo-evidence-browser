@@ -1,9 +1,8 @@
-"""Resource and agent registries.
+"""The agent registry: who may sign off, with their role and trust (D-049, D-052).
 
-Resources carry a quality level (D-060) and the resources they derive from (D-046);
-agents carry a role and trust level (D-049, D-052). Levels are dated: a value applies
-from its ``since`` date, so a later re-rating does not change a score computed or a
-sign-off given earlier.
+Trust levels are dated: a value applies from its ``since`` date, so a later re-rating
+does not change a sign-off given earlier. (Resources and their quality ratings travel
+in each SIEVE packet's reference snapshot, not here.)
 """
 
 from __future__ import annotations
@@ -77,17 +76,6 @@ def level_as_of(levels: tuple[DatedLevel, ...], when: date) -> float | None:
 
 
 @dataclass(frozen=True)
-class Resource:
-    """An information resource such as OMIM or Wikipedia."""
-
-    id: str
-    name: str
-    quality: tuple[DatedLevel, ...]
-    derived_from: tuple[str, ...]
-    aliases: tuple[str, ...]
-
-
-@dataclass(frozen=True)
 class Agent:
     """A person (ORCID) or organisation whose judgement can count as evidence."""
 
@@ -100,30 +88,16 @@ class Agent:
 
 
 class Registry:
-    """Lookup of resources and agents, see ``config/resources.yaml`` / ``agents.yaml``."""
+    """Lookup of agents, see ``config/agents.yaml``."""
 
-    def __init__(self, resources: Mapping[str, Resource], agents: Mapping[str, Agent]) -> None:
-        """Index resources (including their aliases) and agents."""
-        self.resources = dict(resources)
+    def __init__(self, agents: Mapping[str, Agent]) -> None:
+        """Index the agents by id."""
         self.agents = dict(agents)
-        self._alias = {alias: r.id for r in resources.values() for alias in r.aliases}
 
     @classmethod
-    def from_dicts(
-        cls, resources: Mapping[str, Mapping[str, Any]], agents: Mapping[str, Mapping[str, Any]]
-    ) -> Registry:
-        """Build a registry from parsed YAML mappings."""
+    def from_dicts(cls, agents: Mapping[str, Mapping[str, Any]]) -> Registry:
+        """Build a registry from parsed YAML."""
         return cls(
-            {
-                rid: Resource(
-                    id=rid,
-                    name=spec.get("name", rid),
-                    quality=_levels(spec.get("quality")),
-                    derived_from=tuple(spec.get("derived_from", ())),
-                    aliases=tuple(spec.get("aliases", ())),
-                )
-                for rid, spec in resources.items()
-            },
             {
                 aid: Agent(
                     id=aid,
@@ -134,36 +108,14 @@ class Registry:
                     can_sign_off=bool(spec.get("can_sign_off", False)),
                 )
                 for aid, spec in agents.items()
-            },
+            }
         )
 
     @classmethod
     def from_dir(cls, config_dir: Path) -> Registry:
-        """Load ``resources.yaml`` and ``agents.yaml`` from a config directory."""
-        resources = yaml.safe_load((config_dir / "resources.yaml").read_text())
+        """Load ``agents.yaml`` from a config directory."""
         agents = yaml.safe_load((config_dir / "agents.yaml").read_text())
-        return cls.from_dicts(resources["resources"], agents["agents"])
-
-    def resource_id(self, source: str) -> str:
-        """Resolve an alias (e.g. a web host) to its resource id; unknown ids pass through."""
-        return self._alias.get(source, source)
-
-    def resource_quality(self, source: str, when: date) -> float | None:
-        """Quality of a resource on a date, or None if the resource is not registered."""
-        resource = self.resources.get(self.resource_id(source))
-        return level_as_of(resource.quality, when) if resource else None
-
-    def derived_from(self, source: str) -> set[str]:
-        """All resources a resource derives from, transitively."""
-        seen: set[str] = set()
-        todo = [self.resource_id(source)]
-        while todo:
-            resource = self.resources.get(todo.pop())
-            for parent in resource.derived_from if resource else ():
-                if parent not in seen:
-                    seen.add(parent)
-                    todo.append(parent)
-        return seen
+        return cls.from_dicts(agents["agents"])
 
     def agent(self, agent_id: str) -> Agent | None:
         """The registered agent with this id, if any."""

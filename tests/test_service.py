@@ -11,13 +11,14 @@ import pytest
 from fastapi.testclient import TestClient
 
 from mondo_evidence_browser.build import BuildConfig, build
+from mondo_evidence_browser.decision_store import path_part
 from mondo_evidence_browser.index import EvidenceIndex
 from mondo_evidence_browser.service import ServiceSettings, create_service
 from tests.orcid import CARBERRY, CLIENT_ID, ORCID_BASE, STRANGER, id_token, jwks_endpoint
 
 FIXTURES = Path(__file__).parent / "fixtures"
 CONFIG = Path(__file__).parent.parent / "config"
-PACKET = "pkt_9c18e79339f2"
+PACKET = "mondoai:pkt/7e6679db8d3d"
 
 
 @pytest.fixture
@@ -67,7 +68,7 @@ def _post(client: TestClient, body: dict[str, Any], token: str | None = None) ->
 def test_health(client: TestClient) -> None:
     data = client.get("/api/health").json()
     assert data["status"] == "ok"
-    assert data["records"] == 23
+    assert data["records"] == 24
     assert data["schema_version"] == "0.1.0"
 
 
@@ -185,6 +186,21 @@ def test_outdated_view_is_refused(client: TestClient) -> None:
     assert _post(client, body).status_code == 409
 
 
+def test_record_ids_with_slashes_work_plain_or_encoded(client: TestClient) -> None:
+    """SIEVE ids look like mondoai:pkt/…; the site sends them URL-encoded."""
+    from urllib.parse import quote
+
+    for record_id in (PACKET, quote(PACKET, safe="")):
+        assert client.get(f"/api/records/{record_id}").json()["record"]["id"] == PACKET
+        assert client.get(f"/api/records/{record_id}/decisions").status_code == 200
+    response = client.post(
+        f"/api/records/{quote(PACKET, safe='')}/sign-off",
+        json=_body(client),
+        headers={"Authorization": f"Bearer {id_token()}"},
+    )
+    assert response.status_code == 201, response.text
+
+
 def test_unknown_record(client: TestClient) -> None:
     response = client.post(
         "/api/records/pkt_nope/sign-off",
@@ -264,7 +280,7 @@ def test_stateless_service_uses_lookups_and_a_github_decision_store(
             github_transport=github.transport(),
         )
     )
-    assert client.get("/api/health").json()["records"] == 23
+    assert client.get("/api/health").json()["records"] == 24
     entry = client.get(f"/api/records/{PACKET}").json()["record"]
     body = {
         "seen_version": entry["record_version"],
@@ -278,7 +294,7 @@ def test_stateless_service_uses_lookups_and_a_github_decision_store(
     )
     assert response.status_code == 201, response.text
     (path,) = github.files
-    assert f"/{PACKET}/" in path
+    assert f"/{path_part(PACKET)}/" in path  # the id's ":" and "/" escaped
     history = client.get(f"/api/records/{PACKET}/decisions").json()["decisions"]
     assert [d["rationale"] for d in history] == ["Checked."]
     assert not (tmp_path / "no-log-here.jsonl").exists()

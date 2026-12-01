@@ -3,8 +3,7 @@
 import json
 import re
 import sqlite3
-from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, quote, urlparse
 
 import pytest
 from playwright.sync_api import Page, Route, expect
@@ -15,8 +14,9 @@ from tests.orcid import CLIENT_ID, id_token
 
 pytestmark = pytest.mark.browser
 
-PACKET = "pkt_9c18e79339f2"
-MEANING = "I agree that arginase deficiency (MONDO:0008814) has exact synonym “Arginase deficiency”"
+PACKET = "mondoai:pkt/7e6679db8d3d"  # arginase deficiency, exact synonym "hyperargininemia"
+PACKET_Q = quote(PACKET, safe="")  # as links carry it
+MEANING = "I agree that arginase deficiency (MONDO:0008814) has exact synonym “hyperargininemia”"
 SPEC = build_view_spec()
 
 
@@ -42,10 +42,11 @@ def test_tabs_and_columns_come_from_the_schema(page: Page, site: Site) -> None:
     _open_list(page, site)
     counts = site.meta["tab_counts"]
     tabs = page.locator("[role=tab]")
-    expect(tabs).to_have_count(2)
+    expect(tabs).to_have_count(3)  # mappings cannot be checked against Mondo yet
     expect(tabs.nth(0)).to_contain_text("In Mondo")
     expect(tabs.nth(0)).to_contain_text(str(counts["IN_MONDO"]))
     expect(tabs.nth(1)).to_contain_text("Candidates")
+    expect(tabs.nth(2)).to_contain_text("Not checked")
     expect(tabs.nth(0)).to_have_attribute("aria-selected", "true")
     headers = page.locator("table.records thead th[data-column]").all_text_contents()
     assert [h.replace("▾", "").replace("▴", "").replace("ⓘ", "").strip() for h in headers] == [
@@ -82,18 +83,18 @@ def test_switching_tabs(page: Page, site: Site) -> None:
 
 def test_sorting_by_a_column_header(page: Page, site: Site) -> None:
     _open_list(page, site)
-    page.locator("th[data-column=statement__subject_label] button").click()
-    header = page.locator("th[data-column=statement__subject_label]")
+    page.locator("th[data-column=subject_label] button").click()
+    header = page.locator("th[data-column=subject_label]")
     expect(header).to_have_attribute("aria-sort", "ascending")
-    expect(page).to_have_url(re.compile(r"sort=statement__subject_label"))
+    expect(page).to_have_url(re.compile(r"sort=subject_label"))
     expected = _keys(
         site,
         "SELECT key FROM records WHERE tab = 'IN_MONDO' "
-        "ORDER BY statement__subject_label ASC, rowid ASC LIMIT 50",
+        "ORDER BY subject_label ASC, rowid ASC LIMIT 50",
     )
     expect(page.locator("table.records tbody tr").first).to_have_attribute("data-key", expected[0])
     assert _row_keys(page) == expected
-    page.locator("th[data-column=statement__subject_label] button").click()
+    page.locator("th[data-column=subject_label] button").click()
     expect(header).to_have_attribute("aria-sort", "descending")
 
 
@@ -108,7 +109,7 @@ def test_search(page: Page, site: Site) -> None:
     page.get_by_role("button", name="Search", exact=True).click()
     expect(page).to_have_url(re.compile(r"q=arginase"))
     expect(page.locator("body")).to_have_attribute("data-loading", "false")
-    labels = page.locator("td[data-column=statement__subject_label]").all_inner_texts()
+    labels = page.locator("td[data-column=subject_label]").all_inner_texts()
     assert labels and all("arginase" in label.lower() for label in labels)
 
 
@@ -126,11 +127,11 @@ def test_view_evidence_opens_the_record_at_its_stable_url(page: Page, site: Site
     _open_list(page, site)
     link = page.locator(f"tr[data-key='{PACKET}'] a.view-evidence")
     expect(link).to_have_text("View evidence")
-    expect(link).to_have_attribute("href", f"record.html?id={PACKET}")
+    expect(link).to_have_attribute("href", f"record.html?id={PACKET_Q}")
     link.click()
-    expect(page).to_have_url(f"{site.url}/record.html?id={PACKET}")
+    expect(page).to_have_url(f"{site.url}/record.html?id={PACKET_Q}")
     expect(page.locator("h1")).to_have_text(
-        "arginase deficiency (MONDO:0008814) has exact synonym “Arginase deficiency”"
+        "arginase deficiency (MONDO:0008814) has exact synonym “hyperargininemia”"
     )
 
 
@@ -143,22 +144,29 @@ def test_record_page_reads_as_an_account_of_the_evidence(page: Page, site: Site)
         "href", "term.html?id=MONDO%3A0008814"
     )
     expect(page.locator(".lede")).to_have_text(
-        "Supported by 2 independent sources (Disease Ontology and Orphanet (ORDO)). "
-        "Score 0.99, strong support. Rule not yet calibrated."
+        "Supported by 2 independent sources (OMIM and Orphanet Rare Disease Ontology). "
+        "Score 0.93, strong support."
     )
     facts = page.locator("dl.summary")
     expect(facts.locator("[data-column=claim_type]")).to_have_text("Synonym")
-    expect(facts.locator("[data-column=sources]")).to_contain_text("Disease Ontology")
+    expect(facts.locator("[data-column=sources]")).to_contain_text("OMIM")
+    # One card per source's own claim of the synonym.
     cards = page.locator("#record .evidence .mapping")
     expect(cards).to_have_count(2)
-    doid = cards.filter(has_text="Disease Ontology")
-    expect(doid).to_contain_text("arginase deficiency")  # the Mondo side
-    expect(doid.get_by_role("link", name="DOID:9278")).to_have_attribute(
+    omim = cards.filter(has_text="OMIM")
+    expect(omim).to_contain_text("arginase deficiency")  # the Mondo side
+    expect(omim.get_by_role("link", name="OMIM:207800")).to_have_attribute(
         "href",
-        "https://disease-ontology.org/?id=DOID:9278",  # straight to the source (#38)
+        "https://omim.org/entry/207800",  # straight to the source (#38)
     )
-    expect(doid).to_contain_text("hyperargininemia")  # the source's own label
-    expect(doid).to_contain_text("mondo.sssom.tsv")  # where the mapping comes from
+    expect(omim).to_contain_text("hyperargininemia")  # what OMIM asserts
+    expect(omim).to_contain_text("mondo.sssom.tsv")  # where the mapping to Mondo comes from
+    # The source's predicate reads by its label (browser_field), never as an object.
+    expect(omim.locator("dl.facts")).to_contain_text("has exact synonym")
+    expect(page.locator("#record")).not_to_contain_text("[object Object]")
+    # Internal slots and what the heading already says stay out of the main view (the raw
+    # record at the bottom still has everything).
+    expect(page.locator("#record section.detail")).to_have_count(0)
 
 
 def test_technical_fields_stay_out_of_the_main_view(page: Page, site: Site) -> None:
@@ -182,8 +190,13 @@ def test_technical_fields_stay_out_of_the_main_view(page: Page, site: Site) -> N
 
 
 def test_the_score_maths_is_a_collapsed_table(page: Page, site: Site) -> None:
+    from tests.browser.test_layout import WIDE_FONT
+
     page.set_viewport_size({"width": 1440, "height": 900})
     page.goto(f"{site.url}/record.html?id={PACKET}")
+    # A wide font, as on CI's Linux runners: long line ids must not push the table into
+    # its stacked (phone) layout.
+    page.add_style_tag(content=WIDE_FONT)
     maths = page.locator("#record details", has_text="How the score was computed")
     expect(maths).not_to_have_attribute("open", "")
     maths.locator("summary").click()
@@ -282,8 +295,8 @@ def test_sign_off_form_comes_from_the_schema_and_records_a_decision(page: Page, 
 def test_reads_stay_lazy_on_a_large_index(page: Page, big_site: Site) -> None:
     # The replicated values are not in Mondo, so all 6,900 records are candidates.
     _open_list(page, big_site, "?tab=CANDIDATE")
-    page.locator("th[data-column=statement__subject_label] button").click()
-    expect(page.locator("th[data-column=statement__subject_label]")).to_have_attribute(
+    page.locator("th[data-column=subject_label] button").click()
+    expect(page.locator("th[data-column=subject_label]")).to_have_attribute(
         "aria-sort", "ascending"
     )
     page.get_by_role("button", name="Next →").click()
@@ -291,7 +304,7 @@ def test_reads_stay_lazy_on_a_large_index(page: Page, big_site: Site) -> None:
     expect(page.locator("body")).to_have_attribute("data-loading", "false")
     read = page.evaluate("async () => await window.__meb.bytesRead()")
     size = (big_site.root / "evidence.db").stat().st_size
-    assert big_site.meta["record_count"] == 6900
+    assert big_site.meta["record_count"] == 7200
     assert read < size * 0.2, f"read {read} of {size} bytes"
 
 
@@ -312,7 +325,7 @@ def test_rows_expand_to_preview_the_record(page: Page, site: Site) -> None:
     expect(preview).not_to_contain_text("Score components")
     expect(preview.locator("article.mapping")).to_have_count(2)  # same cards as the record page
     expect(preview.get_by_role("link", name="Open the full record")).to_have_attribute(
-        "href", f"{site.url}/record.html?id={PACKET}"
+        "href", f"{site.url}/record.html?id={PACKET_Q}"
     )
     toggle.click()
     expect(toggle).to_have_attribute("aria-expanded", "false")
@@ -324,17 +337,22 @@ def test_a_row_links_only_to_its_term_and_its_evidence(page: Page, site: Site) -
     _open_list(page, site)
     row = page.locator(f"tr[data-key='{PACKET}']")
     hrefs = row.locator("a").evaluate_all("links => links.map(a => a.getAttribute('href'))")
-    assert hrefs == ["term.html?id=MONDO%3A0008814", f"record.html?id={PACKET}"]
-    for column in ("claim_type", "sources", "review_status", "statement__subject_label"):
+    assert hrefs == ["term.html?id=MONDO%3A0008814", f"record.html?id={PACKET_Q}"]
+    for column in ("claim_type", "sources", "review_status", "subject_label"):
         row.locator(f"td[data-column={column}]").click()
         expect(page).to_have_url(f"{site.url}/")
 
 
-def _score_bands() -> list[tuple[float, str]]:
-    from mondo_evidence_browser.score import ScoreRule
+def _source_names(site: Site) -> dict[str, str]:
+    """Source names the build took from the packets' reference snapshots."""
+    spec = json.loads((site.root / "site" / "view-spec.json").read_text())
+    return dict(spec["labels"]["resources"])
 
-    rules = Path(__file__).parents[2] / "config" / "rules" / "inclusion-score.yaml"
-    return list(ScoreRule.from_yaml(rules).bands)
+
+def _score_bands(site: Site) -> list[tuple[float, str]]:
+    """The bands the build took from the packets' aggregation rules."""
+    spec = json.loads((site.root / "site" / "view-spec.json").read_text())
+    return [(b["min"], b["label"]) for b in spec["score_bands"]]
 
 
 def test_list_page_explains_the_score_behind_an_info_button(page: Page, site: Site) -> None:
@@ -351,14 +369,16 @@ def test_list_page_explains_the_score_behind_an_info_button(page: Page, site: Si
     expect(info).to_have_attribute("aria-expanded", "true")
     expect(page).to_have_url(f"{site.url}/")  # opening it does not re-sort the table
     # The plain summary: what each band of the rule means, strongest first.
-    bands = _score_bands()
+    bands = _score_bands(site)
     items = explainer.locator(".score-bands li")
     expect(items).to_have_count(len(bands))
     top, label = bands[0]
     expect(items.first).to_have_text(f"+{top:g} and above: {label}")
     for i, (_, label) in enumerate(bands):
         expect(items.nth(i)).to_contain_text(label)
-    expect(explainer).to_contain_text("placeholders")  # the rule is uncalibrated
+    # The placeholder note is for a rule whose version says it is uncalibrated; the
+    # packets' rule (1.0) does not.
+    expect(explainer).not_to_contain_text("placeholders")
     # The maths stays one click further in.
     details = explainer.locator("details.explainer")
     expect(details.locator("summary")).to_have_text("How the score is calculated")
@@ -397,7 +417,8 @@ def test_the_score_table_explains_components_on_hover(page: Page, site: Site) ->
     assert header.evaluate("th => getComputedStyle(th).cursor") != "help"
 
 
-def test_tabs_without_records_are_hidden(page: Page, site: Site) -> None:
+def test_tabs_without_records_are_hidden(page: Page, checked_only_site: Site) -> None:
+    site = checked_only_site
     assert "NOT_CHECKED" not in site.meta["tab_counts"]
     _open_list(page, site)
     expect(page.locator("[role=tab][data-tab=NOT_CHECKED]")).to_have_count(0)
@@ -413,7 +434,7 @@ def test_data_served_from_another_host(page: Page, external_data_site: Site) -> 
     _open_list(page, site)
     page.goto(f"{site.url}/record.html?id={PACKET}")
     expect(page.locator("h1")).to_have_text(
-        "arginase deficiency (MONDO:0008814) has exact synonym “Arginase deficiency”"
+        "arginase deficiency (MONDO:0008814) has exact synonym “hyperargininemia”"
     )
     data_requests = [url for url in requests if "/evidence." in url]
     assert any(url.endswith("evidence.sqlite.png") for url in data_requests), data_requests
@@ -430,19 +451,21 @@ def _expected(site: Site, order: str, offset: int, where: str = "") -> list[str]
 
 
 def test_deep_pages_load_directly_and_cheaply(page: Page, big_site: Site) -> None:
-    _open_list(page, big_site, "?tab=CANDIDATE&page=100")
+    _open_list(page, big_site, "?tab=CANDIDATE&page=80")
     order = "inclusion_score__value DESC, rowid DESC"
-    assert _row_keys(page) == _expected(big_site, order, 99 * 50)
-    expect(page.locator("#count")).to_contain_text("4,951–5,000 of 6,900")
+    assert _row_keys(page) == _expected(big_site, order, 79 * 50)
+    candidates = big_site.meta["tab_counts"]["CANDIDATE"]
+    assert candidates >= 80 * 50
+    expect(page.locator("#count")).to_contain_text(f"3,951–4,000 of {candidates:,}")
     read = page.evaluate("async () => await window.__meb.bytesRead()")
     size = (big_site.root / "evidence.db").stat().st_size
-    assert read < size * 0.1, f"page 100 read {read} of {size} bytes"
+    assert read < size * 0.1, f"page 80 read {read} of {size} bytes"
 
 
 def test_next_and_previous_continue_from_the_page_shown(page: Page, big_site: Site) -> None:
     where = "AND review_status = 'unreviewed'"
-    order = "statement__subject_label ASC, rowid ASC"
-    query = "?tab=CANDIDATE&review_status=unreviewed&sort=statement__subject_label&dir=asc"
+    order = "subject_label ASC, rowid ASC"
+    query = "?tab=CANDIDATE&review_status=unreviewed&sort=subject_label&dir=asc"
     _open_list(page, big_site, query)
     next_page = page.get_by_role("button", name="Next →")
     previous = page.get_by_role("button", name="← Previous")
@@ -494,7 +517,7 @@ def test_two_filters_are_counted_without_reading_rows(page: Page, big_site: Site
 
 
 def test_a_broad_search_stays_in_the_default_order_and_says_so(page: Page, big_site: Site) -> None:
-    _open_list(page, big_site, "?tab=CANDIDATE&q=deficiency&sort=statement__subject_label&dir=asc")
+    _open_list(page, big_site, "?tab=CANDIDATE&q=deficiency&sort=subject_label&dir=asc")
     expect(page.locator("#notice")).to_contain_text("can't be sorted by another column")
     assert _row_keys(page) == _fts_keys(big_site, '"deficiency"*')[:50]
     expect(page.locator("th[data-column=inclusion_score__value]")).to_have_attribute(
@@ -515,9 +538,9 @@ def test_a_narrow_search_can_be_sorted_by_any_column(page: Page, big_site: Site)
         ).fetchone()[0]
         <= 500
     )
-    _open_list(page, big_site, f"?tab=CANDIDATE&q={word}&sort=statement__subject_label&dir=asc")
+    _open_list(page, big_site, f"?tab=CANDIDATE&q={word}&sort=subject_label&dir=asc")
     expect(page.locator("#notice")).to_be_hidden()
-    expected = _fts_keys(big_site, f'"{word}"*', "statement__subject_label ASC, rowid ASC")
+    expected = _fts_keys(big_site, f'"{word}"*', "subject_label ASC, rowid ASC")
     assert _row_keys(page) == expected[:50]
 
 
@@ -545,19 +568,28 @@ def _sign_via_api(
 
 
 def _unreviewed_key(page: Page, site: Site, skip: set[str]) -> str:
-    _open_list(page, site)
-    for key in _row_keys(page):
-        status = page.locator(f'tr[data-key="{key}"] td[data-column="review_status"]')
-        if key not in skip and status.inner_text().strip().lower() == "unreviewed":
-            return key
-    raise AssertionError("no unreviewed record on the first page")
+    """A record no test has signed off yet, from the first page of any tab."""
+    for tab in site.meta["tab_counts"]:
+        _open_list(page, site, f"?tab={tab}")
+        for key in _row_keys(page):
+            status = page.locator(f'tr[data-key="{key}"] td[data-column="review_status"]')
+            if key not in skip and status.inner_text().strip().lower() == "unreviewed":
+                return key
+    raise AssertionError("no unreviewed record on the first page of any tab")
+
+
+def _tab_of(site: Site, key: str) -> str:
+    """The list query for the tab a record is on."""
+    record = site.index.get(key)
+    assert record is not None
+    return f"?tab={record['mondo_membership']}"
 
 
 def test_the_list_shows_sign_offs_made_after_the_build(page: Page, site: Site) -> None:
     """Curators in parallel see each other's decisions without waiting for a rebuild."""
     key = _unreviewed_key(page, site, skip={PACKET})
     _sign_via_api(site, key, "rejected")
-    _open_list(page, site)
+    _open_list(page, site, _tab_of(site, key))
     status = page.locator(f'tr[data-key="{key}"] td[data-column="review_status"]')
     expect(status).to_have_attribute("data-live", "true")
     # The live status reads like any other: no "new" mark (#20); who and when is on hover.
@@ -665,7 +697,7 @@ def test_the_first_page_shows_without_reading_the_database(page: Page, site: Sit
 def test_other_views_still_come_from_the_database(page: Page, site: Site) -> None:
     _open_list(page, site)
     default = _row_keys(page)
-    _open_list(page, site, "?q=syndrome")
+    _open_list(page, site, "?q=sclerosis")
     keys = _row_keys(page)
     assert keys and keys != default
     expected = _keys(
@@ -673,7 +705,7 @@ def test_other_views_still_come_from_the_database(page: Page, site: Site) -> Non
         "SELECT key FROM records WHERE tab = ? AND rowid IN "
         "(SELECT rowid FROM search WHERE search MATCH ?) ORDER BY rowid LIMIT 50",
         "IN_MONDO",  # the default tab
-        '"syndrome"*',
+        '"sclerosis"*',
     )
     assert keys == expected
 
@@ -727,7 +759,7 @@ def test_quick_sign_off_buttons_only_for_logged_in_curators(page: Page, site: Si
     expect(row.get_by_role("button", name="Agree", exact=True)).to_have_attribute("title", MEANING)
     expect(row.get_by_role("button", name="Disagree", exact=True)).to_be_visible()
     expect(row.get_by_role("link", name="More sign-off options")).to_have_attribute(
-        "href", f"{site.url}/record.html?id={PACKET}#signoff"
+        "href", f"{site.url}/record.html?id={PACKET_Q}#signoff"
     )
 
 
@@ -737,12 +769,12 @@ def test_quick_sign_off_from_the_table(page: Page, site: Site) -> None:
 
     key = _unreviewed_key(page, site, skip={PACKET})
     _logged_in(page)
-    _open_list(page, site)
+    _open_list(page, site, _tab_of(site, key))
     row = page.locator(f"tr[data-key='{key}']")
     row.get_by_role("button", name="Agree", exact=True).click()
     confirm = page.locator(f"tr.quick[data-key='{key}']")
     expect(confirm.locator(".quick-title")).to_contain_text(
-        re.compile(r"^Agree: I agree that .+ has .+ “.+”$")
+        re.compile(r"^Agree: I agree that .+ \(MONDO:\d+\) .+ “.+”$")
     )
     expect(row.locator("td[data-column=review_status]")).to_contain_text("Unreviewed")  # not yet
     confirm.get_by_label("Rationale").fill("Listed in both sources.")
@@ -762,7 +794,7 @@ def test_quick_sign_off_can_be_cancelled(page: Page, site: Site) -> None:
 
     key = _unreviewed_key(page, site, skip={PACKET})
     _logged_in(page)
-    _open_list(page, site)
+    _open_list(page, site, _tab_of(site, key))
     row = page.locator(f"tr[data-key='{key}']")
     row.get_by_role("button", name="Disagree", exact=True).click()
     page.locator(f"tr.quick[data-key='{key}']").get_by_role("button", name="Cancel").click()
@@ -774,7 +806,7 @@ def test_quick_sign_off_shows_a_decision_made_meanwhile(page: Page, site: Site) 
     """Like the full form: another curator's decision is shown before yours is added."""
     key = _unreviewed_key(page, site, skip={PACKET})
     _logged_in(page)
-    _open_list(page, site)
+    _open_list(page, site, _tab_of(site, key))
     row = page.locator(f"tr[data-key='{key}']")
     row.get_by_role("button", name="Disagree", exact=True).click()
     confirm = page.locator(f"tr.quick[data-key='{key}']")
@@ -792,7 +824,7 @@ def test_the_strip_says_what_was_decided_before(page: Page, site: Site) -> None:
     key = _unreviewed_key(page, site, skip={PACKET})
     _sign_via_api(site, key, "deferred")
     _logged_in(page)
-    _open_list(page, site)
+    _open_list(page, site, _tab_of(site, key))
     page.locator(f"tr[data-key='{key}']").get_by_role("button", name="Agree", exact=True).click()
     expect(page.locator(f"tr.quick[data-key='{key}']")).to_contain_text(
         "Latest: Defer by Josiah Carberry"
@@ -865,13 +897,13 @@ SYNTHETIC_SCORE = {
     "scaling": 2.0,
     "log_odds": 1.0,
     "components": [
-        _component("el_doid", "doid", 0.8),
-        _component("el_ordo", "ordo", -0.3),
+        _component("el_doid", "infores:disease-ontology", 0.8),
+        _component("el_ordo", "infores:orphanet", -0.3),
         _component(
             "el_omim",
-            "omim",
+            "infores:omim",
             0.5,
-            cluster="doid",
+            cluster="infores:disease-ontology",
             counted=False,
             reason="Same independence cluster as Disease Ontology",
         ),
@@ -889,7 +921,7 @@ def test_the_verdict_shows_the_score_on_a_gauge(page: Page, site: Site) -> None:
     expect(gauge).to_have_attribute("role", "img")
     label = gauge.get_attribute("aria-label") or ""
     assert f"{score['value']:.2f}" in label and score["band"] in label, label
-    expect(gauge.locator(".gauge-band")).to_have_count(5)
+    expect(gauge.locator(".gauge-band")).to_have_count(6)  # the rule's bands, both ways
     expect(gauge.locator(".gauge-band.current")).to_have_attribute("data-band", score["band"])
     left = gauge.locator(".gauge-marker").evaluate("m => parseFloat(m.style.left)")
     assert abs(left - (score["value"] + 1) * 50) < 0.5
@@ -915,9 +947,7 @@ def test_the_score_maths_draws_each_lines_contribution(page: Page, site: Site) -
     for component in score["components"]:
         row = chart.locator(f".contribution[data-line='{component['line_id']}']")
         expect(row).to_have_class(re.compile(r"\bpos\b"))
-        expect(row).to_contain_text(
-            {"doid": "Disease Ontology", "ordo": "Orphanet (ORDO)"}[component["source"]]
-        )
+        expect(row).to_contain_text(_source_names(site)[component["source"]])
         expect(row).to_contain_text(f"{k * component['weight']:+.2f}")
         widths[component["line_id"]] = row.locator(".bar").evaluate(
             "b => b.getBoundingClientRect().width"
@@ -977,7 +1007,8 @@ def test_the_evidence_starts_with_a_map_of_its_sources(page: Page, site: Site) -
         link = graph.locator(f"a[href='#line-{component['line_id']}']")
         expect(link).to_have_count(1)
         link.click()
-        expect(page.locator(f"#line-{component['line_id']}")).to_be_in_viewport()
+        # Line ids hold ":" and "/", so not a #id selector.
+        expect(page.locator(f"[id='line-{component['line_id']}']")).to_be_in_viewport()
 
 
 def test_the_map_groups_dependent_sources_and_shows_disputes(page: Page, site: Site) -> None:
@@ -991,7 +1022,7 @@ def test_the_map_groups_dependent_sources_and_shows_disputes(page: Page, site: S
     expect(cluster.locator(".map-node")).to_have_count(2)
     expect(cluster).to_contain_text("count once")
     expect(graph.locator(".map-node.not-counted")).to_contain_text("OMIM")
-    expect(graph.locator(".map-branch.dir-neg")).to_contain_text("Orphanet (ORDO)")
+    expect(graph.locator(".map-branch.dir-neg")).to_contain_text("Orphanet Rare Disease Ontology")
     expect(graph.locator(".map-branch.dir-neg")).to_contain_text("disputes")
     expect(graph.locator("figcaption")).to_have_text(
         "1 independent source supports this statement; 1 disputes it."
@@ -1017,7 +1048,7 @@ def test_the_heading_falls_back_to_the_statement_text(page: Page, site: Site) ->
     expect(page.locator("h1")).to_be_visible()
     full = page.evaluate(HEADING, record)
     assert full["links"] == 1 and full["text"].startswith("arginase deficiency (MONDO:0008814)")
-    unlabelled = {**record, "statement": {**record["statement"], "subject_label": None}}
+    unlabelled = {**record, "subject_label": None, "statement": {**record["statement"]}}
     unlabelled["statement"]["statement_text"] = "arginase deficiency has exact synonym 'X'"
     assert page.evaluate(HEADING, unlabelled)["text"] == "arginase deficiency has exact synonym 'X'"
     bare = {**unlabelled, "statement": {**unlabelled["statement"], "statement_text": None}}

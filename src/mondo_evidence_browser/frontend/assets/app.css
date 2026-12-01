@@ -197,10 +197,11 @@ button.link:hover { text-decoration: underline; }
 .pager { display: flex; gap: 20px; align-items: center; justify-content: center; margin: 20px 0; font-size: 0.95rem; }
 
 /* ---- values ---- */
-.chips { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.chips { display: inline-flex; flex-wrap: wrap; gap: 4px; max-width: 100%; }
+/* A long source name ("Orphanet Rare Disease Ontology") wraps rather than widen the page. */
 .chip {
-  display: inline-block; white-space: nowrap; background: var(--chip); color: var(--ink-2);
-  border-radius: 999px; padding: 1px 9px; font-size: 0.8rem; font-weight: 500;
+  display: inline-block; max-width: 100%; background: var(--chip); color: var(--ink-2);
+  border-radius: 12px; padding: 1px 9px; font-size: 0.8rem; font-weight: 500;
 }
 .badge {
   display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
@@ -241,6 +242,8 @@ table.records {
   padding-top: 10px; padding-bottom: 10px; line-height: 1.35;
 }
 .records td { font-size: 0.93rem; line-height: 1.45; }
+/* In a table a long badge ("Subclass placement") wraps rather than widen its column. */
+.records td .badge { white-space: normal; }
 .records tbody tr:last-child td { border-bottom: 0; }
 th button.sort {
   font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer;
@@ -259,7 +262,6 @@ a.view-evidence { font-weight: 600; font-size: 0.85rem; line-height: 1.25; displ
 .records td.k-integer, .records td.f-badge, .records td.k-enum { white-space: nowrap; }
 .records .meter { flex-wrap: wrap; gap: 4px 8px; }
 .records .meter-track { width: 44px; }
-.records .chip { white-space: normal; }
 /* Very long words (chemical names such as "phosphoribosylaminoimidazole") get break
    points from list.js, so they can't force the table wider than the page. No
    automatic hyphenation: it splits ordinary words too. */
@@ -319,7 +321,8 @@ button.expand[aria-expanded="true"] .chevron { transform: rotate(90deg); }
 /* Detail tables fit their container: when it is narrow, each row becomes a list of label-value pairs. */
 .detail-wrap { container-type: inline-size; }
 .detail-table { table-layout: auto; width: 100%; font-size: 0.85rem; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-sm); border-collapse: separate; border-spacing: 0; overflow: hidden; }
-.detail-table td, .detail-table th { padding: 6px 8px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); overflow-wrap: break-word; }
+/* anywhere, not break-word: a long id (mondoai:el/…) may wrap, so it never forces the table wider. */
+.detail-table td, .detail-table th { padding: 6px 8px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 .detail-table tr:last-child td { border-bottom: 0; }
 /* Keep symbols as written: "(d)", "(L0)" mean different things in capitals. */
 .detail-table th { background: var(--panel-2); color: var(--muted); font-weight: 600; font-size: 0.78rem; }

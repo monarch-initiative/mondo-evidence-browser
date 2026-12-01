@@ -21,7 +21,7 @@ def mondo() -> MondoRelease:
 
 def test_release_metadata(mondo: MondoRelease) -> None:
     assert mondo.version == "releases/2026-10-06"
-    assert len(mondo.terms) == 14
+    assert len(mondo.terms) == 20
     term = mondo.terms["MONDO:0008814"]
     assert term.name == "arginase deficiency"
     assert ("hyperargininemia", "EXACT") in term.synonyms

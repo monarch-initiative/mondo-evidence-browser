@@ -269,14 +269,9 @@ def create_service(
             "orcid_client_id": settings.orcid_client_id,
         }
 
-    @app.get("/api/records/{record_id}", response_model=None)
-    def record(record_id: str) -> JSONResponse | dict[str, Any]:
-        found = records.get(record_id)
-        if found is None:
-            return _error(404, f"No evidence record {record_id}.")
-        return {"record": found}
-
-    @app.get("/api/records/{record_id}/decisions", response_model=None)
+    # Record ids may contain "/" (mondoai:pkt/…), hence the path converter. The routes
+    # with a suffix come before the plain one, which would otherwise match them too.
+    @app.get("/api/records/{record_id:path}/decisions", response_model=None)
     def decisions(record_id: str) -> JSONResponse | dict[str, Any]:
         found = records.get(record_id)
         if found is None:
@@ -303,6 +298,13 @@ def create_service(
             history, found["record_version"], found["inclusion_score"].get("rule_version")
         )
 
+    @app.get("/api/records/{record_id:path}", response_model=None)
+    def record(record_id: str) -> JSONResponse | dict[str, Any]:
+        found = records.get(record_id)
+        if found is None:
+            return _error(404, f"No evidence record {record_id}.")
+        return {"record": found}
+
     @app.get("/api/decisions/recent", response_model=None)
     def recent(since: str | None = None) -> JSONResponse | dict[str, Any]:
         """Live statuses of records signed off after ``since`` (the site's build)."""
@@ -326,7 +328,7 @@ def create_service(
                 }
         return {"statuses": statuses}
 
-    @app.post("/api/records/{record_id}/sign-off", status_code=201, response_model=None)
+    @app.post("/api/records/{record_id:path}/sign-off", status_code=201, response_model=None)
     async def record_sign_off(
         record_id: str,
         body: SignOffRequest,

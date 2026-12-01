@@ -25,6 +25,7 @@ from collections.abc import Generator, Iterator, Mapping
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 import httpx
 import jwt
@@ -45,6 +46,17 @@ class DecisionStoreError(RuntimeError):
     """The decision could not be stored or read."""
 
 
+def path_part(record_id: str) -> str:
+    """A record id as one path segment: ``:`` and ``/`` (and anything else unsafe) escaped.
+
+    Reversible, so two ids never share a folder; ids that were already safe are unchanged.
+
+    >>> path_part("mondoai:pkt/000b47ab241d"), path_part("pkt_1")
+    ('mondoai~3Apkt~2F000b47ab241d', 'pkt_1')
+    """
+    return quote(record_id, safe="").replace("%", "~")
+
+
 def decision_path(decision: Mapping[str, Any]) -> str:
     """Repository path of a decision: per record, ordered by time, never colliding.
 
@@ -52,13 +64,12 @@ def decision_path(decision: Mapping[str, Any]) -> str:
     ...                "decided_at": "2026-10-21T12:00:00+00:00"})
     'decisions/4b6/pkt_1/2026-10-21T12-00-00+00-00_dec_9.json'
     """
-    record = str(decision["packet_id"])
     stamp = str(decision["decided_at"]).replace(":", "-")
-    return f"decisions/{shard_of(record)}/{record}/{stamp}_{decision['decision_id']}.json"
+    return f"{_record_dir(str(decision['packet_id']))}/{stamp}_{decision['decision_id']}.json"
 
 
 def _record_dir(record_id: str) -> str:
-    return f"decisions/{shard_of(record_id)}/{record_id}"
+    return f"decisions/{shard_of(record_id)}/{path_part(record_id)}"
 
 
 def commit_message(decision: Mapping[str, Any]) -> str:

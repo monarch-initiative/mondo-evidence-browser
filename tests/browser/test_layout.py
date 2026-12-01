@@ -130,7 +130,7 @@ def test_record_details_never_squeeze_values(page: Page, site: Site, width: int,
 
     from tests.orcid import id_token
 
-    record_id = "pkt_9c18e79339f2"
+    record_id = "mondoai:pkt/7e6679db8d3d"
     history = httpx.get(f"{site.url}/api/records/{record_id}/decisions").json()["decisions"]
     if not history:
         record = httpx.get(f"{site.url}/api/records/{record_id}").json()["record"]
@@ -213,7 +213,7 @@ VISUALS_OUTSIDE = """() => {
 def test_the_record_page_visuals_fit(page: Page, site: Site, width: int, font: str) -> None:
     """The gauge, the evidence map and the contribution chart never widen the page."""
     page.set_viewport_size({"width": width, "height": 900})
-    page.goto(f"{site.url}/record.html?id=pkt_9c18e79339f2")
+    page.goto(f"{site.url}/record.html?id=mondoai:pkt/7e6679db8d3d")
     if font == "wide font":
         page.add_style_tag(content=WIDE_FONT)
     expect(page.locator("figure.evidence-map")).to_be_visible()

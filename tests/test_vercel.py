@@ -46,7 +46,7 @@ def test_the_entrypoint_is_the_sign_off_service(monkeypatch: pytest.MonkeyPatch)
     app = _load(monkeypatch, STATELESS).app
     assert isinstance(app, FastAPI)
     paths = {getattr(route, "path", None) for route in app.routes}
-    assert {"/api/health", "/api/records/{record_id}/sign-off"} <= paths
+    assert {"/api/health", "/api/records/{record_id:path}/sign-off"} <= paths
 
 
 def test_it_never_serves_the_static_site(monkeypatch: pytest.MonkeyPatch) -> None:

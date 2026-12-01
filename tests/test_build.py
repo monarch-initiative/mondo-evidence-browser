@@ -15,7 +15,7 @@ from mondo_evidence_browser.viewspec import build_view_spec
 
 FIXTURES = Path(__file__).parent / "fixtures"
 CONFIG = Path(__file__).parent.parent / "config"
-PACKET = "pkt_9c18e79339f2"
+PACKET = "mondoai:pkt/7e6679db8d3d"
 
 
 def config(tmp_path: Path, **overrides: Any) -> BuildConfig:
@@ -34,8 +34,8 @@ def config(tmp_path: Path, **overrides: Any) -> BuildConfig:
 
 def test_build_writes_a_complete_static_site(tmp_path: Path) -> None:
     report = build(config(tmp_path))
-    assert report.records == 23 and report.skipped == 0
-    assert sum(report.tab_counts.values()) == 23
+    assert report.records == 24 and report.skipped == 0
+    assert sum(report.tab_counts.values()) == 24
     site = tmp_path / "site"
     for name in [
         "index.html",
@@ -107,7 +107,7 @@ def test_decisions_set_the_review_status(tmp_path: Path, raw_by_id: dict[str, An
             "decision_id": "dec_1",
             "packet_id": PACKET,
             "packet_version": packet_version(raw_by_id[PACKET]),
-            "score": {"rule_version": "0.1.0-uncalibrated"},
+            "score": {"rule_version": "1.0"},
             "outcome": "rejected",
             "decided_at": "2026-10-20T12:00:00+00:00",
         }
@@ -128,8 +128,35 @@ def test_unrecognised_packets_are_skipped_and_reported(
     lines = [json.dumps(p) for p in raw_packets] + [json.dumps({"hasEvidenceLines": []})]
     (store / "packets_000.jsonl").write_text("\n".join(lines) + "\n")
     report = build(config(tmp_path, store_dir=store))
-    assert (report.records, report.skipped) == (23, 1)
-    assert report.skipped_examples == ["packets_000.jsonl:24"]
+    assert (report.records, report.skipped) == (24, 1)
+    assert report.skipped_examples == ["packets_000.jsonl:25"]
+
+
+def test_a_gzipped_store_builds_the_same(tmp_path: Path, raw_packets: list[dict[str, Any]]) -> None:
+    """mondo-ai publishes its store gzipped (packets_000.jsonl.gz)."""
+    import gzip
+
+    store = tmp_path / "store"
+    store.mkdir()
+    lines = "".join(json.dumps(p) + "\n" for p in raw_packets)
+    (store / "packets_000.jsonl.gz").write_bytes(gzip.compress(lines.encode()))
+    report = build(config(tmp_path, store_dir=store))
+    assert (report.records, report.skipped) == (24, 0)
+
+
+def test_a_packet_whose_score_does_not_add_up_stops_the_build(
+    tmp_path: Path, raw_packets: list[dict[str, Any]]
+) -> None:
+    """The browser shows how each score was computed; it never shows a score it cannot explain."""
+    import copy
+
+    from mondo_evidence_browser.build import BuildError
+
+    wrong = copy.deepcopy(raw_packets)
+    wrong[3]["statement"]["score"] = 0.01
+    store = _store_with(tmp_path, wrong)
+    with pytest.raises(BuildError, match=f"packets_000.jsonl:4: {wrong[3]['id']}"):
+        build(config(tmp_path, store_dir=store))
 
 
 def test_empty_store_is_an_error(tmp_path: Path) -> None:
@@ -160,7 +187,7 @@ def test_two_statements_with_one_id_fail_the_build(
     with pytest.raises(DuplicateRecordError, match="different statements") as error:
         build(config(tmp_path, store_dir=store))
     assert raw_packets[0]["id"] in str(error.value)
-    assert "packets_000.jsonl:1" in str(error.value) and "packets_000.jsonl:24" in str(error.value)
+    assert "packets_000.jsonl:1" in str(error.value) and "packets_000.jsonl:25" in str(error.value)
 
 
 def test_the_same_statement_twice_fails_the_build(
@@ -213,7 +240,7 @@ def test_decisions_can_come_from_a_decisions_repo_checkout(
             "decision_id": "dec_1",
             "packet_id": PACKET,
             "packet_version": packet_version(raw_by_id[PACKET]),
-            "score": {"rule_version": "0.1.0-uncalibrated"},
+            "score": {"rule_version": "1.0"},
             "outcome": "controversial",
             "decided_at": "2026-10-21T12:00:00+00:00",
         }
@@ -253,20 +280,28 @@ def test_build_writes_the_first_page_of_each_tab(tmp_path: Path) -> None:
 def test_the_site_spec_carries_names_for_labelled_values(tmp_path: Path) -> None:
     build(config(tmp_path))
     spec = json.loads((tmp_path / "site" / "view-spec.json").read_text())
-    assert spec["labels"]["resources"]["doid"] == "Disease Ontology"
+    # From the packets' own reference snapshots.
+    assert spec["labels"]["resources"]["infores:disease-ontology"] == "Disease Ontology"
+    assert spec["labels"]["resources"]["infores:icd10cm"] == "ICD-10-CM"
 
 
 def test_the_site_spec_carries_the_score_bands(tmp_path: Path) -> None:
-    """The gauge shades the rule's bands (D-047), strongest first, from the rule config."""
+    """The gauge shades the bands (D-047) of the packets' aggregation rules, strongest first."""
     build(config(tmp_path))
     spec = json.loads((tmp_path / "site" / "view-spec.json").read_text())
     assert spec["score_bands"] == [
         {"min": 0.8, "label": "strong support"},
         {"min": 0.4, "label": "moderate support"},
-        {"min": -0.4, "label": "uncertain"},
+        {"min": 0.0, "label": "weak support"},
+        {"min": -0.4, "label": "weak dispute"},
         {"min": -0.8, "label": "moderate dispute"},
         {"min": -1.0, "label": "strong dispute"},
     ]
+    meta = EvidenceIndex(tmp_path / "var" / "evidence.db").meta()
+    assert meta["rule_id"] == (
+        "mondoai:rule/mapping-v1.0, mondoai:rule/subclass-v1.0, mondoai:rule/synonym-v1.0"
+    )
+    assert meta["rule_version"] == "1.0"
 
 
 def test_the_site_spec_carries_where_ids_link_to(tmp_path: Path) -> None:

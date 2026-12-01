@@ -2,7 +2,6 @@
 
 import json
 import sqlite3
-from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -11,12 +10,10 @@ import pytest
 from mondo_evidence_browser.index import EvidenceIndex, build_index, column_value
 from mondo_evidence_browser.mondo import MondoRelease
 from mondo_evidence_browser.records import RecordBuilder
-from mondo_evidence_browser.registry import Registry
-from mondo_evidence_browser.score import ScoreRule
 from mondo_evidence_browser.viewspec import build_view_spec
 
 CONFIG = Path(__file__).parent.parent / "config"
-PACKET = "pkt_9c18e79339f2"
+PACKET = "mondoai:pkt/7e6679db8d3d"
 
 
 @pytest.fixture(scope="module")
@@ -27,10 +24,7 @@ def spec() -> dict[str, Any]:
 @pytest.fixture(scope="module")
 def records(raw_packets_module: list[dict[str, Any]]) -> list[dict[str, Any]]:
     builder = RecordBuilder(
-        rule=ScoreRule.from_yaml(CONFIG / "rules" / "inclusion-score.yaml"),
-        registry=Registry.from_dir(CONFIG),
-        mondo=MondoRelease.from_obo(Path(__file__).parent / "fixtures" / "mondo_subset.obo"),
-        as_of=date(2026, 10, 20),
+        mondo=MondoRelease.from_obo(Path(__file__).parent / "fixtures" / "mondo_subset.obo")
     )
     return [r for r in (builder.build(p) for p in raw_packets_module) if r]
 
@@ -51,9 +45,10 @@ def db(tmp_path: Path, spec: dict[str, Any], records: list[dict[str, Any]]) -> P
 def test_column_value_follows_the_path(records: list[dict[str, Any]], spec: dict[str, Any]) -> None:
     record = next(r for r in records if r["id"] == PACKET)
     by_name = {c["name"]: c for c in spec["columns"]}
-    assert column_value(record, by_name["statement__predicate__label"]) == "exact synonym"
-    assert column_value(record, by_name["sources"]) == '["doid", "ordo"]'
-    assert column_value(record, by_name["inclusion_score__value"]) == pytest.approx(0.99263, 1e-4)
+    assert column_value(record, by_name["statement__predicate__label"]) == "has exact synonym"
+    assert column_value(record, by_name["sources"]) == '["infores:omim", "infores:orphanet"]'
+    assert column_value(record, by_name["inclusion_score__value"]) == 0.9309
+    assert column_value(record, by_name["subject_label"]) == "arginase deficiency"
 
 
 def test_table_columns_and_types_come_from_the_spec(db: Path, spec: dict[str, Any]) -> None:
@@ -62,7 +57,7 @@ def test_table_columns_and_types_come_from_the_spec(db: Path, spec: dict[str, An
     ranks = {f"__rank__{c['name']}" for c in spec["columns"] if c["sortable"]}
     assert set(info) == {"rowid", "key", "tab"} | {c["name"] for c in spec["columns"]} | ranks
     assert info["inclusion_score__value"] == "REAL"
-    assert info["statement__subject_label"] == "TEXT"
+    assert info["subject_label"] == "TEXT"
 
 
 def test_sortable_and_filter_columns_are_indexed_per_tab(db: Path, spec: dict[str, Any]) -> None:
@@ -126,13 +121,17 @@ def test_any_page_is_a_range_read_of_an_index(db: Path) -> None:
 def test_meta_has_counts_and_filter_values(db: Path, records: list[dict[str, Any]]) -> None:
     meta = EvidenceIndex(db).meta()
     counts = meta["tab_counts"]
-    assert sum(counts.values()) == len(records) == 23
+    assert sum(counts.values()) == len(records) == 24
     assert counts["IN_MONDO"] == sum(r["mondo_membership"] == "IN_MONDO" for r in records)
     claim_types = meta["filter_values"]["CANDIDATE"]["claim_type"]
-    assert claim_types == {"C003": counts["CANDIDATE"]}
+    candidates = [r for r in records if r["mondo_membership"] == "CANDIDATE"]
+    assert claim_types == {
+        c: sum(r["claim_type"] == c for r in candidates) for c in {"C003", "C004"}
+    }
+    assert sum(claim_types.values()) == counts["CANDIDATE"]
     assert meta["mondo_release"] == "releases/2026-10-06"
     assert meta["schema_version"] == "0.1.0"
-    assert meta["record_count"] == 23
+    assert meta["record_count"] == 24
 
 
 def test_search_finds_records_by_label(db: Path) -> None:
@@ -222,7 +221,7 @@ def test_tab_and_filters_are_answerable_from_the_search_index(
         for r in records
         if r["mondo_membership"] == "CANDIDATE"
         and r["review_status"] == "unreviewed"
-        and "arginase" in (r["statement"].get("subject_label") or "").lower()
+        and "arginase" in (r.get("subject_label") or "").lower()
     )
     assert expected > 0
     assert _fts_count(db, match) == expected

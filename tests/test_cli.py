@@ -34,7 +34,7 @@ def test_build(tmp_path: Path) -> None:
         ],
     )
     assert result.exit_code == 0, result.output
-    assert "23 records" in result.output
+    assert "24 records" in result.output
     assert "IN_MONDO" in result.output and "CANDIDATE" in result.output
     config = json.loads((tmp_path / "site" / "config.json").read_text())
     assert config["service"] == {"url": ""}

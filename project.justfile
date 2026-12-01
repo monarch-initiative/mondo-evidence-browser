@@ -43,5 +43,5 @@ test-browser:
 # Re-vendor the evidence schema from a mondo-ai checkout, then run `just test`
 [group('build')]
 vendor-schema mondo_ai="../mondo-ai":
-    cp {{mondo_ai}}/src/mondo_ai/schema/mondo_ai_sieve.yaml {{mondo_ai}}/src/mondo_ai/schema/sieve.yaml {{mondo_ai}}/src/mondo_ai/schema/sepio_classes.yaml src/mondo_evidence_browser/schema/vendor/
+    cp {{mondo_ai}}/src/mondo_ai/schema/mondo_ai_sieve.yaml {{mondo_ai}}/src/mondo_ai/schema/sieve.yaml {{mondo_ai}}/src/mondo_ai/schema/sepio_core.yaml src/mondo_evidence_browser/schema/vendor/
     git -C {{mondo_ai}} log -1 --format='Vendored mondo-ai %h (%cs)' -- src/mondo_ai/schema/

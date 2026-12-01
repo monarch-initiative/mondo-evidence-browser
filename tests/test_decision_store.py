@@ -11,10 +11,11 @@ from mondo_evidence_browser.decision_store import (
     DirectoryDecisionStore,
     GitHubDecisionStore,
     decision_path,
+    path_part,
 )
 from tests.github_api import REPO, TOKEN, FakeContentsAPI
 
-PACKET = "pkt_9c18e79339f2"
+PACKET = "mondoai:pkt/7e6679db8d3d"
 
 
 def _decision(decision_id: str, at: str, outcome: str = "accepted") -> dict[str, Any]:
@@ -32,7 +33,9 @@ def _decision(decision_id: str, at: str, outcome: str = "accepted") -> dict[str,
 def test_decision_paths_are_per_record_and_never_collide() -> None:
     first = decision_path(_decision("dec_1", "2026-10-21T12:00:00+00:00"))
     second = decision_path(_decision("dec_2", "2026-10-21T12:00:00+00:00"))
-    assert first.startswith("decisions/") and f"/{PACKET}/" in first
+    # The id's ":" and "/" are escaped, so it is one folder (see path_part).
+    assert first.startswith("decisions/") and f"/{path_part(PACKET)}/" in first
+    assert path_part(PACKET) == "mondoai~3Apkt~2F7e6679db8d3d"
     assert first.endswith("2026-10-21T12-00-00+00-00_dec_1.json")
     assert first != second
 
@@ -98,7 +101,7 @@ def test_directory_store_reads_a_checkout_of_the_decisions_repo(tmp_path: Path) 
     assert DirectoryDecisionStore(tmp_path / "empty").by_record() == {}
 
 
-OTHER = "pkt_e27a7e05d319"
+OTHER = "mondoai:pkt/f6f0f820abdb"
 
 
 def test_decisions_since_a_time_cost_one_request_when_nothing_is_new(
@@ -122,7 +125,7 @@ def test_decisions_since_a_time_cost_one_request_when_nothing_is_new(
     assert "dec_4" in [d["decision_id"] for d in store.since("2026-10-21T12:15:00+00:00")]
     paths = [r.url.path for r in api.requests]
     assert paths[0] == f"/repos/{REPO}/commits"
-    assert all(OTHER in p for p in paths[1:]) and len(paths) > 1
+    assert all(path_part(OTHER) in p for p in paths[1:]) and len(paths) > 1
 
 
 def test_recent_decisions_are_cached_briefly(
