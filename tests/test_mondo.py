@@ -61,4 +61,31 @@ def test_membership_says_when_it_could_not_check(mondo: MondoRelease) -> None:
     assert mondo.membership("MONDO:0008814", EXACT, "Arginase 1 deficiency") == "CANDIDATE"
     # A claim type the release comparison does not cover is not guessed at.
     assert mondo.membership("MONDO:0008814", "RO:0004003", "HGNC:663") == "NOT_CHECKED"
-    assert mondo.membership("MONDO:0008814", "skos:exactMatch", "OMIM:207800") == "NOT_CHECKED"
+    assert mondo.membership("MONDO:0008814", "IAO:0000115", "a definition") == "NOT_CHECKED"
+
+
+@pytest.mark.parametrize(
+    ("subject", "predicate", "obj", "membership"),
+    [
+        ("MONDO:0008814", "skos:exactMatch", "OMIM:207800", "IN_MONDO"),
+        ("MONDO:0008814", "skos:exactMatch", "Orphanet:90", "IN_MONDO"),
+        # Mondo writes the prefix in lower case: icd10cm:E72.21.
+        ("MONDO:0008814", "skos:exactMatch", "ICD10CM:E72.21", "IN_MONDO"),
+        # A mapping Mondo has under another predicate is not this statement.
+        ("MONDO:0008814", "skos:broadMatch", "OMIM:207800", "CANDIDATE"),
+        ("MONDO:0008814", "skos:exactMatch", "OMIM:999999", "CANDIDATE"),
+        # Mondo writes OMIM phenotypic series as OMIMPS:; this release has none for MONDO:0004976.
+        ("MONDO:0004976", "skos:exactMatch", "OMIM:PS105400", "CANDIDATE"),
+    ],
+)
+def test_mappings_are_checked_against_mondos_own(
+    mondo: MondoRelease, subject: str, predicate: str, obj: str, membership: str
+) -> None:
+    assert mondo.membership(subject, predicate, obj) == membership
+
+
+def test_omim_phenotypic_series_match_either_way() -> None:
+    from mondo_evidence_browser.mondo import mapping_id
+
+    assert mapping_id("OMIM:PS105400") == mapping_id("OMIMPS:105400") == "omimps:105400"
+    assert mapping_id("icd10cm:E72.21") == mapping_id("ICD10CM:E72.21")

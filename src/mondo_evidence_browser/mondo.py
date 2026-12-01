@@ -7,6 +7,11 @@ for candidate statements not in Mondo yet. Supported predicates:
   and scope. Text is compared after case folding and whitespace collapsing; the label
   counts as an exact synonym.
 - ``rdfs:subClassOf``: the term has that ``is_a`` parent.
+- mappings (``skos:exactMatch``, ``broadMatch``, ``narrowMatch``, ``closeMatch``,
+  ``relatedMatch``): the term has a ``property_value`` with the same predicate and id.
+  Id prefixes compare without regard to case (Mondo writes ``icd10cm:``), and OMIM
+  phenotypic series match either way they are written (``OMIMPS:105400``,
+  ``OMIM:PS105400``).
 
 Any other predicate is reported as not checked (``NOT_CHECKED``) rather than guessed:
 add it to :data:`CHECKED_PREDICATES` with a comparison when the release can answer it.
@@ -32,7 +37,18 @@ SCOPES = {
 }
 
 
-CHECKED_PREDICATES = frozenset([*SCOPES, "rdfs:subClassOf"])
+MAPPINGS = frozenset(
+    [
+        "skos:exactMatch",
+        "skos:broadMatch",
+        "skos:narrowMatch",
+        "skos:closeMatch",
+        "skos:relatedMatch",
+    ]
+)
+MAPPING = re.compile(r"^property_value: (skos:\w+Match) (\S+)")
+
+CHECKED_PREDICATES = frozenset([*SCOPES, "rdfs:subClassOf", *MAPPINGS])
 """Predicates :meth:`MondoRelease.membership` can check against a release."""
 
 
@@ -45,6 +61,19 @@ def normalise_text(text: str) -> str:
     return " ".join(text.split()).casefold()
 
 
+def mapping_id(curie: str) -> str:
+    """A mapped id as Mondo and the sources may each write it, in one form.
+
+    >>> mapping_id("ICD10CM:E72.21"), mapping_id("OMIM:PS105400")
+    ('icd10cm:E72.21', 'omimps:105400')
+    """
+    prefix, _, local = curie.partition(":")
+    prefix = prefix.casefold()
+    if prefix == "omim" and local.upper().startswith("PS"):
+        prefix, local = "omimps", local[2:]
+    return f"{prefix}:{local}"
+
+
 @dataclass
 class MondoTerm:
     """What the browser needs to know about one Mondo term."""
@@ -54,6 +83,8 @@ class MondoTerm:
     synonyms: set[tuple[str, str]] = field(default_factory=set)
     """(normalised text, scope) pairs."""
     parents: set[str] = field(default_factory=set)
+    mappings: set[tuple[str, str]] = field(default_factory=set)
+    """(predicate, :func:`mapping_id`) pairs from ``property_value: skos:…Match`` lines."""
     obsolete: bool = False
 
 
@@ -93,6 +124,10 @@ class MondoRelease:
                     if match:
                         text = match.group(1).replace('\\"', '"')
                         term.synonyms.add((normalise_text(text), match.group(2)))
+                elif line.startswith("property_value: skos:"):
+                    found = MAPPING.match(line)
+                    if found and found.group(1) in MAPPINGS:
+                        term.mappings.add((found.group(1), mapping_id(found.group(2))))
                 elif line.startswith("is_a: "):
                     term.parents.add(line[6:].split()[0])
                 elif line == "is_obsolete: true":
@@ -112,6 +147,8 @@ class MondoRelease:
             return (text, scope) in term.synonyms
         if predicate == "rdfs:subClassOf":
             return obj in term.parents
+        if predicate in MAPPINGS:
+            return (predicate, mapping_id(obj)) in term.mappings
         return False
 
     def label(self, term_id: str) -> str | None:

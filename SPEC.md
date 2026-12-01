@@ -39,7 +39,7 @@ What this asks of the browser:
 | Instruction | Status |
 |---|---|
 | A walkthrough of the model | Done: a private walkthrough artifact of the SIEVE profile (EvidencePacket, statements, evidence lines and items, the reference snapshot), with the 126 field paths the merged store fills. |
-| Every data element shown somewhere on the site | Waiting for the SIEVE port. The model is on mondo-ai's `sieve-profile-port` branch, not yet merged into main. When the browser moves to it, every one of those field paths must appear somewhere: in a section, a fold, or at least the raw record. |
+| Every data element shown somewhere on the site | In progress. The browser reads the SIEVE profile store ([PR #46](https://github.com/monarch-initiative/mondo-evidence-browser/pull/46)); every packet field is shown on the record page (evidence lines and their items in full, the reference snapshot under "Sources, releases and rules", the rest under "Record details" or the raw record). A check of all 126 field paths is still to do. |
 | Sabrina's instructions kept in SPEC.md | This file. |
 
 ## 3. Sabrina Toro: review of the browser (2026-11-09)
@@ -186,28 +186,28 @@ Specific questions from Yasemin:
 |---|---|
 | **Summary**: the evidence page doesn't show the synonym (X) anywhere but the title | Partly done. The record heading is now the full sentence (subject, Mondo id, predicate, “synonym”), and the record page reads as an account of the evidence ([PR #10](https://github.com/monarch-initiative/mondo-evidence-browser/pull/10)). Showing *why* it is a synonym (the "Supported by" layout of section 4) is #6, waiting for the SIEVE port. |
 | **Summary**: make clear "accept/reject" means "I agree that X is a synonym for Mondo:1234" | Done: #15, [PR #27](https://github.com/monarch-initiative/mondo-evidence-browser/pull/27). The options read Agree / Disagree and spell out the sentence for each record. |
-| **Home 0**: wording for more than synonyms; a tab per claim type | Not started, no issue yet. Becomes pressing with the SIEVE port, which brings mapping and subclass statements. |
+| **Home 0**: wording for more than synonyms; a tab per claim type | Done: a tab per claim type, #35. Wording per claim type is #36. |
 | **Home 1**: restate the statement under the title | Partly done: it now says curators sign claims off "to say whether they agree or disagree" ([PR #27](https://github.com/monarch-initiative/mondo-evidence-browser/pull/27)). Sabrina's "Proposed:" was left blank; her wording is still welcome. |
-| **Home 2**: clearer names for "Value", "Predicate", "Claim type" | Not started, no issue yet. |
-| **Home 3**: what "candidates" means; put In Mondo / Candidates after the search box | Not started, no issue yet. Needs the discussion with Nico and Patrick she mentions. |
-| **Home 4**: showing "everything" (synonyms, x-refs, …) | Waiting for the SIEVE port. Review the UI again once it is in. |
+| **Home 2**: clearer names for "Value", "Predicate", "Claim type" | Open: #36. Needs the wording from curators. "Claim type" is now the tab. |
+| **Home 3**: what "candidates" means; put In Mondo / Candidates after the search box | Partly done: In Mondo / Candidate is now a filter after the search box (#35). What "candidate" means is open: #37, needs the discussion she mentions. |
+| **Home 4**: showing "everything" (synonyms, x-refs, …) | Done for what mondo-ai produces: synonyms, subclass placements and mappings ([PR #46](https://github.com/monarch-initiative/mondo-evidence-browser/pull/46)), each checked against Mondo. |
 | **Home 5**: the score explanation behind an "i" on the score column, with an easy summary | Done: #19, [PR #30](https://github.com/monarch-initiative/mondo-evidence-browser/pull/30). |
-| **Search results 1**: links to OLS are very slow | Not started, no issue yet. |
+| **Search results 1**: links to OLS are very slow | Done: #38, [PR #42](https://github.com/monarch-initiative/mondo-evidence-browser/pull/42). Ids link straight to their source, not through bioregistry.io. |
 | **Search results 2, 3**: unclear links; one "view this evidence" link per row | Done: #17, [PR #26](https://github.com/monarch-initiative/mondo-evidence-browser/pull/26). |
 | **Search results 4**: remove "Score components" from the list | Done: #18, [PR #25](https://github.com/monarch-initiative/mondo-evidence-browser/pull/25). |
-| **Search results**: what "new" in the review status means | Open: #20. Needs a decision: explain the mark or drop it. |
+| **Search results**: what "new" in the review status means | Done: #20, [PR #32](https://github.com/monarch-initiative/mondo-evidence-browser/pull/32). The mark is dropped; hovering shows who signed off and when. |
 | **Record page**: rename "history" to "review history" | Done: #14, [PR #22](https://github.com/monarch-initiative/mondo-evidence-browser/pull/22). |
-| **Record page**: "Chloroma" is an exact synonym of myeloid sarcoma → supported by … | Her mockup is section 4. Open: #6, waiting for the SIEVE port. |
+| **Record page**: "Chloroma" is an exact synonym of myeloid sarcoma → supported by … | Her mockup is section 4. Open: #6 (see its comment); unblocked now the browser reads the SIEVE store. |
 | **Reviewing**: only review, or also propose? | Open question. |
 | **Reviewing**: does the review status change the score? | Not today. Under the meeting notes (section 5), an agreement becomes a line of expert support; the SIEVE profile models expert lines, so this waits for the port. |
 | **Reviewing**: what reviewing means; be clear what is approved | Done for the statement (#15). Agreeing with each support (section 4, slide 3) waits for the port. |
 | **Reviewing**: one review per person, who can change their mind | Done: #16, [PR #28](https://github.com/monarch-initiative/mondo-evidence-browser/pull/28), with each curator's current review summed up on the record page ([PR #29](https://github.com/monarch-initiative/mondo-evidence-browser/pull/29)). |
-| **Reviewing**: "Guideline or SOP" as a list of Mondo-approved SOPs | Not started, no issue yet. Needs the list of SOPs. |
-| **Reviewing**: "perspective" from a list, or tied to the reviewer's ORCID | Not started, no issue yet. |
-| **Reviewing**: the list's quick review offers only accept/reject and rationale | Not started, no issue yet. The record page has every option. |
-| **Reviewing**: a way to add evidence | Section 4, slide 2 ("Add support"). Waits for the port. |
+| **Reviewing**: "Guideline or SOP" as a list of Mondo-approved SOPs | Open: #39. Needs the list of SOPs. |
+| **Reviewing**: "perspective" from a list, or tied to the reviewer's ORCID | Open: #40. |
+| **Reviewing**: the list's quick review offers only accept/reject and rationale | Open: #41. The record page has every option. |
+| **Reviewing**: a way to add evidence | Open: #44 (section 4, slide 2, "Add support"). |
 | **Search**: the "x" doesn't clear the search | Done: #13, [PR #21](https://github.com/monarch-initiative/mondo-evidence-browser/pull/21). |
-| **Search**: "amyotrophic lateral sclerosis" finds 3 terms, MONDO:0004976 finds nothing | Not checked yet, no issue yet. |
+| **Search**: "amyotrophic lateral sclerosis" finds 3 terms, MONDO:0004976 finds nothing | Not a bug: the old packet store had no packets for MONDO:0004976. The SIEVE store has 12, which the browser shows. |
 | **Question 2**: who can decide | Anyone with an ORCID can sign off when the deployment turns on open sign-off ([PR #11](https://github.com/monarch-initiative/mondo-evidence-browser/pull/11)); otherwise only curators in `config/agents.yaml`. |
 | **Question 3**: several reviews per record, decided by consensus | Done: #16, [PR #28](https://github.com/monarch-initiative/mondo-evidence-browser/pull/28). If the current reviews agree, the status is that outcome; if they differ, Controversial. |
 
@@ -308,10 +308,10 @@ Sabrina Toro, 13 Nov (reply): example: we disagree with DO that their synonym is
 | Part | Status |
 |---|---|
 | The statement as a sentence with Agree/Disagree | Done: the record heading is the sentence, and Agree/Disagree spell it out (#15, [PR #27](https://github.com/monarch-initiative/mondo-evidence-browser/pull/27)). The heading still puts the Mondo term first ("testicular seminoma (MONDO:0003669) has exact synonym “Seminoma of testis”"); her order, synonym first, needs wording per predicate and goes with #6. |
-| "Supported by:" boxes, one per source, showing the mapping and the source's synonym | Open: #6. Waits for the SIEVE port, whose evidence items carry the source record, the mapping (`resolution_chains`) and what the source asserts. |
-| The curator's ORCID as "expert knowledge" support | Waits for the port. The SIEVE profile models expert lines (`assertion_decisions`), not filled yet. One review per person (#16) is in place for it. |
-| "Add support" (a PMID, "Reported in literature", "Confirmed by" an ORCID) | Waits for the port. SIEVE has a `Publication` item; adding one needs a new kind of submission to the sign-off service. |
-| 👍 / 👎 on the mapping and on the synonym, per source | Waits for the port. Each would be a decision about one evidence item, not the whole statement. |
+| "Supported by:" boxes, one per source, showing the mapping and the source's synonym | Open: #6 (see its comment). Unblocked: the SIEVE packets carry the source record, the mapping and what the source asserts. |
+| The curator's ORCID as "expert knowledge" support | Open: #43. |
+| "Add support" (a PMID, "Reported in literature", "Confirmed by" an ORCID) | Open: #44. |
+| 👍 / 👎 on the mapping and on the synonym, per source | Open: #45. |
 
 ## 5. Meeting with Sabrina: notes (2026-11)
 
@@ -331,9 +331,9 @@ Yasemin's notes from meeting Sabrina about the proposal, word for word:
 | Note | Status |
 |---|---|
 | The synonym appears nowhere else on the page | As in section 3: the heading now carries it; the "Supported by" boxes (#6) wait for the port. |
-| Agreeing that it is a synonym becomes part of the support (the ORCID, expert knowledge) | Waits for the port (expert lines). |
-| Add support, e.g. a PMID, confirmed by the ORCID | Waits for the port (section 4, slide 2). |
-| Agree or disagree with the mapping, and with the source term's synonym | Waits for the port (section 4, slide 3). |
+| Agreeing that it is a synonym becomes part of the support (the ORCID, expert knowledge) | Open: #43. |
+| Add support, e.g. a PMID, confirmed by the ORCID | Open: #44. |
+| Agree or disagree with the mapping, and with the source term's synonym | Open: #45. |
 | On the main page, "I agree" or "I disagree" with the statement | Done: #15, [PR #27](https://github.com/monarch-initiative/mondo-evidence-browser/pull/27). |
 
 ## 6. Decisions made
@@ -352,6 +352,6 @@ Settled while building on the instructions above, so they need not be reopened:
   person's view (#15).
 - **The schema is the single source of truth for the UI.** Wording such as what
   Agree means lives in schema annotations (`browser_meaning`), not in UI code.
-- **Wait for the SIEVE port** before the "Supported by" layout and per-support
-  decisions: the current packets do not carry the mapping or the source's own
-  assertion.
+- **The browser reads mondo-ai's SIEVE profile store** and shows each packet's own
+  score, recomputed from its rule to show the steps; the browser has no score rule of
+  its own. Sign-offs follow their statement when record ids change.

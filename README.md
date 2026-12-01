@@ -28,17 +28,20 @@ ruff. `just test-unit` and `just test-browser` run each half on its own.
 
 ## What it does
 
-- **Two tabs:** evidence for statements already in Mondo, and for candidate
-  statements not in Mondo yet.
+- **A tab per claim type** (#35): synonyms, subclass placements, mappings, and any
+  other claim type once it has records. Each statement is also marked **In Mondo** or
+  **Candidate**, as a column and a filter next to the search box.
   - Membership is checked against the Mondo release used for the build. A synonym
     counts as in Mondo when the term has the same text with the same scope, ignoring
-    case and spacing. A subclass counts when the term has that `is_a`.
-  - Claim types the build can't compare with a release yet (anything but synonyms and
-    subclass placement; today, mappings) are marked **Not checked** rather than
-    guessed. They get a third tab, which only appears when it has records.
-  - On mondo-ai's SIEVE profile store of 2026-11-23 (109,541 records: 48,071 synonyms,
-    32,646 mappings, 28,824 subclass claims) against Mondo 2026-10-06: 33,217 are in
-    Mondo, 43,678 are candidates, and 32,646 (the mappings) are not checked.
+    case and spacing. A subclass counts when the term has that `is_a`. A mapping
+    counts when the term has a `property_value` with the same `skos:` predicate and
+    id; id prefixes compare without regard to case (Mondo writes `icd10cm:`), and
+    OMIM phenotypic series match as `OMIMPS:` or `OMIM:PS`.
+  - Claim types the build can't compare with a release yet are marked **Not
+    checked** rather than guessed.
+  - On mondo-ai's SIEVE profile store of 2026-11-23 against Mondo 2026-10-06:
+    synonyms 48,071 (19,017 in Mondo, 29,054 candidates), subclass placements 28,824
+    (14,200 / 14,624), mappings 32,646 (30,396 / 2,250).
 - **A lazy, sortable table**, sorted by inclusion score by default. Columns, sortable
   columns, filters and search all come from the schema.
   - For every sortable column the index stores each row's rank within its tab, with
@@ -223,7 +226,7 @@ wrong data.
 | Agent trust, who may sign off | [`config/agents.yaml`](config/agents.yaml) | Levels are dated, so re-rating does not rewrite past sign-offs |
 | The D-063 formula itself | [`score.py`](src/mondo_evidence_browser/score.py) | `tests/test_score.py`, including the requirements' worked examples |
 | Where an id links to (OLS, a source's own site) | [`config/links.yaml`](config/links.yaml): a URL template per prefix; others go through bioregistry.io | A template without `{id}` fails the build |
-| Which claim types are checked against Mondo | `CHECKED_PREDICATES` and `contains` in [`mondo.py`](src/mondo_evidence_browser/mondo.py) | Unsupported claim types show as "Not checked" |
+| Which claim types are checked against Mondo | `CHECKED_PREDICATES`, `MAPPINGS` and `contains` in [`mondo.py`](src/mondo_evidence_browser/mondo.py) | Unsupported claim types show as "Not checked" |
 | Record ids | upstream (mondo-ai) | Two statements with one id, or one packet twice, fail the build; sign-offs and links follow a statement to its new id |
 | Where the data is hosted | `--data-url` / `--data-dir` (or `MEB_DATA_URL`) | A browser test reads the data from another origin |
 | How the browser reads the data | [`db.js`](src/mondo_evidence_browser/frontend/assets/db.js) only | The browser smoke tests |

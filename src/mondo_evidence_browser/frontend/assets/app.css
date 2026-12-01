@@ -242,8 +242,6 @@ table.records {
   padding-top: 10px; padding-bottom: 10px; line-height: 1.35;
 }
 .records td { font-size: 0.93rem; line-height: 1.45; }
-/* In a table a long badge ("Subclass placement") wraps rather than widen its column. */
-.records td .badge { white-space: normal; }
 .records tbody tr:last-child td { border-bottom: 0; }
 th button.sort {
   font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer;

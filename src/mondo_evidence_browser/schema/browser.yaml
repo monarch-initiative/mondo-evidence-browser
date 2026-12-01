@@ -147,7 +147,9 @@ classes:
         required: true
         description: Whether the statement is already in the Mondo release compared against.
         annotations:
-          browser_tab: true
+          browser_column: 5
+          browser_filter: true
+          browser_format: badge
       mondo_release:
         title: Mondo release
         description: The Mondo release the membership was determined against.
@@ -158,9 +160,7 @@ classes:
         range: MondoClaimType
         description: Mondo claim type (requirements CT form, D-039).
         annotations:
-          browser_column: 5
-          browser_filter: true
-          browser_format: badge
+          browser_tab: true  # one tab per claim type (#35)
       sources:
         title: Sources
         multivalued: true
@@ -676,15 +676,15 @@ enums:
     permissible_values:
       IN_MONDO:
         title: In Mondo
-        description: Evidence for statements already in Mondo.
+        description: The statement is already in the Mondo release compared against.
       CANDIDATE:
-        title: Candidates
-        description: Evidence for candidate statements not in Mondo yet.
+        title: Candidate
+        description: The statement is not in Mondo yet.
       NOT_CHECKED:
         title: Not checked
         description: >-
-          Statements of a claim type the build cannot yet compare with the Mondo
-          release (only synonyms and subclass placement are checked).
+          A claim type the build cannot yet compare with the Mondo release (synonyms,
+          subclass placement and mappings are checked).
 
   Outcome:
     description: Assertion decision outcomes (D-053).

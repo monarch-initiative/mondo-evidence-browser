@@ -62,7 +62,7 @@ def _open(
 
 
 @pytest.mark.parametrize("width", [1440, 1280, 1024])
-@pytest.mark.parametrize("tab", ["IN_MONDO", "CANDIDATE"])
+@pytest.mark.parametrize("tab", ["C003", "C006"])
 def test_all_columns_fit_without_scrolling(
     page: Page, site: Site, width: int, tab: str, font: str
 ) -> None:
@@ -163,7 +163,7 @@ def test_quick_sign_off_column_fits_too(page: Page, site: Site, width: int, font
     from tests.orcid import id_token
 
     page.add_init_script(f"sessionStorage.setItem('meb.id_token', {json.dumps(id_token())})")
-    m = _open(page, site, width, "?tab=CANDIDATE", font)
+    m = _open(page, site, width, "?tab=C003", font)
     expect(page.locator("table.records th.actions-col")).to_have_count(1)
     assert m["pageWidth"] <= m["vw"], m
     assert m["cellsOutside"] == 0, m

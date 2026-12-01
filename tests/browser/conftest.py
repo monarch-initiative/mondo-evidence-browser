@@ -189,19 +189,6 @@ def carried_site(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Site]:
 
 
 @pytest.fixture(scope="module")
-def checked_only_site(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Site]:
-    """The fixture packets without the mappings, so the Not checked tab has no records."""
-    root = tmp_path_factory.mktemp("checked")
-    store = root / "store"
-    store.mkdir()
-    with open(store / "packets_000.jsonl", "w") as f:
-        for line in (FIXTURES / "packets_000.jsonl").open():
-            if json.loads(line)["statement"]["type"] != "MappingStatement":
-                f.write(line)
-    yield from _serve(root, store_dir=store)
-
-
-@pytest.fixture(scope="module")
 def external_data_site(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Site]:
     """The site on one origin, its data on another, like a bucket."""
     yield from _serve(tmp_path_factory.mktemp("external"), external_data=True)

@@ -47,8 +47,8 @@ def _swapped_schema(root: Path) -> Path:
     # A removed column.
     del schema["classes"]["BrowserRecord"]["attributes"]["sources"]["annotations"]["browser_column"]
     # Renamed tabs.
-    tabs = schema["enums"]["MondoMembership"]["permissible_values"]
-    tabs["IN_MONDO"]["title"] = "Already in Mondo"
+    tabs = schema["enums"]["MondoClaimType"]["permissible_values"]
+    tabs["C003"]["title"] = "Synonyms"
     # A new sign-off form field.
     schema["classes"]["SignOff"]["attributes"]["certainty"] = {
         "title": "Certainty",
@@ -122,7 +122,7 @@ def test_app_renders_the_swapped_schema(page: Page, swapped: tuple[Site, Path]) 
     ]
     assert headers == [c["title"] for c in spec["columns"]]
     assert "Statement" in headers and "Disease" in headers and "Sources" not in headers
-    expect(page.get_by_role("tab", name=re.compile("Already in Mondo"))).to_be_visible()
+    expect(page.get_by_role("tab", name=re.compile("Synonyms"))).to_be_visible()
     page.locator("th[data-column=statement__statement_text] button").click()
     expect(page.locator("th[data-column=statement__statement_text]")).to_have_attribute(
         "aria-sort", "ascending"

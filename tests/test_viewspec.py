@@ -23,12 +23,14 @@ def test_schema_identity(spec: dict[str, Any]) -> None:
 
 
 def test_tabs_come_from_the_tab_enum(spec: dict[str, Any]) -> None:
-    assert spec["tabs"]["slot"] == "mondo_membership"
-    assert [(t["value"], t["title"]) for t in spec["tabs"]["values"]] == [
-        ("IN_MONDO", "In Mondo"),
-        ("CANDIDATE", "Candidates"),
-        ("NOT_CHECKED", "Not checked"),
-    ]
+    """One tab per claim type (#35); the list shows only the tabs that have records."""
+    assert spec["tabs"]["slot"] == "claim_type"
+    tabs = {t["value"]: t["title"] for t in spec["tabs"]["values"]}
+    assert (tabs["C003"], tabs["C004"], tabs["C006"]) == (
+        "Synonym",
+        "Subclass placement",
+        "Mapping",
+    )
 
 
 def test_columns_follow_annotation_order(spec: dict[str, Any]) -> None:
@@ -39,7 +41,7 @@ def test_columns_follow_annotation_order(spec: dict[str, Any]) -> None:
         ("subject_label", "Term label"),
         ("statement__predicate__label", "Predicate"),
         ("object_label", "Value"),
-        ("claim_type", "Claim type"),
+        ("mondo_membership", "In Mondo?"),
         ("sources", "Sources"),
         ("review_status", "Review status"),
     ]
@@ -191,7 +193,7 @@ def test_class_valued_column_needs_a_field(tmp_path: Path) -> None:
 
 def test_tab_slot_must_be_an_enum(tmp_path: Path) -> None:
     def edit(d: dict[str, Any]) -> None:
-        d["classes"]["BrowserRecord"]["attributes"]["mondo_membership"]["range"] = "string"
+        d["classes"]["BrowserRecord"]["attributes"]["claim_type"]["range"] = "string"
 
     with pytest.raises(SpecError, match="enum"):
         build_view_spec(_edit(_schema_copy(tmp_path), edit))
