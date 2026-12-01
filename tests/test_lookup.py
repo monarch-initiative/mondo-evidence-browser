@@ -22,7 +22,7 @@ from mondo_evidence_browser.viewspec import build_view_spec
 
 FIXTURES = Path(__file__).parent / "fixtures"
 CONFIG = Path(__file__).parent.parent / "config"
-PACKET = "pkt_9c18e79339f2"
+PACKET = "mondoai:pkt/7e6679db8d3d"
 CARBERRY = "ORCID:0000-0002-1825-0097"
 
 
@@ -50,7 +50,7 @@ def test_shards_are_stable_and_bounded() -> None:
 def test_build_writes_lookups_next_to_the_index(built: Path) -> None:
     lookup_dir = built / "site" / "data" / "lookup"
     meta = json.loads((lookup_dir / "meta.json").read_text())
-    assert meta["record_count"] == 23
+    assert meta["record_count"] == 24
     assert meta["schema_version"] == "0.1.0"
     index = EvidenceIndex(built / "evidence.db")
     lookup = ShardLookup(lookup_dir)
@@ -70,8 +70,8 @@ def test_lookup_entry_keeps_only_what_a_sign_off_needs(built: Path) -> None:
     entry = lookup_entry(record)
     assert set(entry) == {"id", "record_version", "inclusion_score", "statement"}
     assert set(entry["inclusion_score"]) <= {"value", "band", "rule_id", "rule_version"}
-    assert entry["statement"]["predicate"] == {"code": "oio:hasExactSynonym"}
-    assert "has_evidence_lines" not in entry
+    assert entry["statement"]["predicate"] == {"code": "oboInOwl:hasExactSynonym"}
+    assert "has_evidence_lines" not in entry["statement"]  # the evidence stays in the index
 
 
 def _http(lookup_dir: Path, seen: list[str]) -> httpx.MockTransport:
@@ -95,7 +95,7 @@ def test_lookups_over_http_are_cached(built: Path) -> None:
     assert first is not None and first["id"] == PACKET
     assert lookup.get(PACKET) == first
     assert seen == [f"/meb/lookup/{shard_of(PACKET)}.json.gz"]
-    assert lookup.meta()["record_count"] == 23
+    assert lookup.meta()["record_count"] == 24
     lookup.refresh(PACKET)
     lookup.get(PACKET)
     assert seen.count(f"/meb/lookup/{shard_of(PACKET)}.json.gz") == 2
@@ -137,7 +137,7 @@ def test_sign_off_works_from_lookups_alone(built: Path, tmp_path: Path) -> None:
         rule_version=entry["inclusion_score"]["rule_version"],
     )
     assert isinstance(decision, dict) and decision["packet_id"] == PACKET
-    assert decision["statement"]["object"] == "Arginase deficiency"
+    assert decision["statement"]["object"] == "hyperargininemia"
 
 
 def test_a_stale_cached_shard_is_refetched_before_refusing(built: Path, tmp_path: Path) -> None:

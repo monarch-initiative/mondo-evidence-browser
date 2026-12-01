@@ -88,11 +88,32 @@ def _annotations(
     return {k: v for k, v in found.items() if k.startswith("browser_")}
 
 
+def _overlays(sv: SchemaView) -> dict[str, str]:
+    """Overlay classes by the imported class they show (browser_overlay)."""
+    overlays: dict[str, str] = {}
+    for name in sv.all_classes():
+        cls = sv.get_class(name)
+        if _annotations(cls, CLASS_ANNOTATIONS).get("browser_overlay"):
+            if not cls.is_a:
+                raise SpecError(f"overlay class {name} needs is_a: the class it shows")
+            if cls.is_a in overlays:
+                raise SpecError(
+                    f"{cls.is_a} has two overlay classes, {overlays[cls.is_a]} and {name}"
+                )
+            overlays[cls.is_a] = name
+    return overlays
+
+
 class _Builder:
     def __init__(self, sv: SchemaView) -> None:
         self.sv = sv
+        self.overlays = _overlays(sv)
         self.enums = set(sv.all_enums())
         self.classes = set(sv.all_classes())
+
+    def shown(self, cls: str) -> str:
+        """The class whose slots describe instances of ``cls``: its overlay, if it has one."""
+        return self.overlays.get(cls, cls)
 
     def kind(self, slot: SlotDefinition) -> str:
         """What kind of value a slot holds: class, enum, number, integer, ..."""
@@ -135,6 +156,7 @@ class _Builder:
             "collapsed": ann.get("browser_collapsed"),
             "role": ann.get("browser_role"),
             "labels": ann.get("browser_labels"),
+            "field": ann.get("browser_field"),
         }
 
     def roles(self, cls: str, path: list[str], seen: tuple[str, ...]) -> dict[str, list[str]]:
@@ -146,7 +168,8 @@ class _Builder:
             if "browser_role" in ann:
                 out.setdefault(ann["browser_role"], here)
             if self.kind(slot) == "class" and not slot.multivalued and slot.range not in seen:
-                for role, where in self.roles(slot.range, here, (*seen, slot.range)).items():
+                inner = self.shown(slot.range)
+                for role, where in self.roles(inner, here, (*seen, slot.range)).items():
                     out.setdefault(role, where)
         return out
 
@@ -174,7 +197,7 @@ class _Builder:
             if "browser_column" in ann:
                 out.append(self.column(slot, ann, kind, here))
             elif kind == "class" and not slot.multivalued and slot.range not in seen:
-                out.extend(self.columns(slot.range, here, (*seen, slot.range)))
+                out.extend(self.columns(self.shown(slot.range), here, (*seen, slot.range)))
         return out
 
     def previews(self, cls: str, path: list[str], seen: tuple[str, ...]) -> list[dict[str, Any]]:
@@ -194,7 +217,7 @@ class _Builder:
                     }
                 )
             elif self.kind(slot) == "class" and not slot.multivalued and slot.range not in seen:
-                out.extend(self.previews(slot.range, here, (*seen, slot.range)))
+                out.extend(self.previews(self.shown(slot.range), here, (*seen, slot.range)))
         return out
 
     def column(
@@ -396,17 +419,7 @@ def build_view_spec(schema_path: Path = SCHEMA_PATH) -> dict[str, Any]:
 
     # Overlays: browser subclasses that add display hints to imported classes; the
     # front end shows any instance of the parent as the overlay.
-    overlays: dict[str, str] = {}
-    for name in sv.all_classes():
-        cls = sv.get_class(name)
-        if _annotations(cls, CLASS_ANNOTATIONS).get("browser_overlay"):
-            if not cls.is_a:
-                raise SpecError(f"overlay class {name} needs is_a: the class it shows")
-            if cls.is_a in overlays:
-                raise SpecError(
-                    f"{cls.is_a} has two overlay classes, {overlays[cls.is_a]} and {name}"
-                )
-            overlays[cls.is_a] = name
+    overlays = builder.overlays
     roles = builder.roles(root, [], (root,))
 
     tab = tabs[0] if tabs else None

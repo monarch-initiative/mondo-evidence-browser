@@ -7,6 +7,7 @@ runtime, and the index (on the site, or written for another host with ``data_url
 
 from __future__ import annotations
 
+import gzip
 import hashlib
 import json
 import shutil
@@ -22,9 +23,8 @@ from mondo_evidence_browser.index import EvidenceIndex, build_index
 from mondo_evidence_browser.links import LinksError, load_links
 from mondo_evidence_browser.lookup import LookupWriter
 from mondo_evidence_browser.mondo import MondoRelease
-from mondo_evidence_browser.records import RecordBuilder
-from mondo_evidence_browser.registry import Registry
-from mondo_evidence_browser.score import ScoreRule
+from mondo_evidence_browser.records import RecordBuilder, resource_names
+from mondo_evidence_browser.score import ScoreMismatch, gauge_bands
 from mondo_evidence_browser.viewspec import SCHEMA_PATH, build_view_spec
 
 FRONTEND = Path(__file__).parent / "frontend"
@@ -97,11 +97,13 @@ class BuildReport:
 
 
 def _packets(store_dir: Path) -> Iterator[tuple[str, int, dict[str, Any]]]:
-    files = sorted(store_dir.glob("packets_*.jsonl"))
+    """Every packet in a store's ``packets_*.jsonl`` files, gzipped (``.jsonl.gz``) or not."""
+    files = sorted([*store_dir.glob("packets_*.jsonl"), *store_dir.glob("packets_*.jsonl.gz")])
     if not files:
-        raise FileNotFoundError(f"{store_dir} has no packets_*.jsonl files")
+        raise FileNotFoundError(f"{store_dir} has no packets_*.jsonl(.gz) files")
     for path in files:
-        with open(path) as f:
+        opener = gzip.open if path.suffix == ".gz" else open
+        with opener(path, "rt", encoding="utf-8") as f:
             for number, line in enumerate(f, start=1):
                 if line.strip():
                     yield path.name, number, json.loads(line)
@@ -209,9 +211,8 @@ def build(cfg: BuildConfig) -> BuildReport:
         links = load_links(cfg.config_dir / "links.yaml")
     except LinksError as error:
         raise BuildError(f"config/links.yaml: {error}") from error
-    rule = ScoreRule.from_yaml(cfg.config_dir / "rules" / "inclusion-score.yaml")
     mondo = MondoRelease.from_obo(cfg.mondo_obo)
-    builder = RecordBuilder(rule, Registry.from_dir(cfg.config_dir), mondo, cfg.as_of)
+    builder = RecordBuilder(mondo)
     if cfg.decisions_path is None:
         decisions: dict[str, list[dict[str, Any]]] = {}
     elif cfg.decisions_path.is_dir():  # a checkout of the decisions repository
@@ -224,9 +225,23 @@ def build(cfg: BuildConfig) -> BuildReport:
     seen: dict[str, tuple[int, int, bytes]] = {}
     lookups = LookupWriter()
 
+    # What the packets' own reference snapshots say, for the site: source names, and the
+    # aggregation rules (and their bands) the scores came from.
+    names: dict[str, str] = {}
+    rules: dict[str, str] = {}
+    bands: set[tuple[str, ...]] = set()
+
     def records() -> Iterator[dict[str, Any]]:
         for file_name, number, raw in _packets(cfg.store_dir):
-            record = builder.build(raw, decisions.get(raw.get("id", ""), []))
+            try:
+                record = builder.build(raw, decisions.get(raw.get("id", ""), []))
+            except ScoreMismatch as error:
+                raise BuildError(f"{file_name}:{number}: {error}") from error
+            if record is not None:
+                names.update(resource_names(raw))
+                for rule in (raw.get("reference_snapshot") or {}).get("aggregation_rules") or []:
+                    rules[rule["id"]] = str(rule.get("version"))
+                    bands.add(tuple(rule.get("strength_bands") or ()))
             if record is None:
                 report.skipped += 1
                 if len(report.skipped_examples) < 20:
@@ -252,15 +267,21 @@ def build(cfg: BuildConfig) -> BuildReport:
             seen[key] = (len(files) - 1, number, digest)
             lookups.add(key, record)
             yield record
+        # Read by the index once every record is in (its metadata is written last).
+        provenance["rule_id"] = ", ".join(sorted(rules))
+        provenance["rule_version"] = ", ".join(sorted(set(rules.values())))
 
-    provenance = {
+    provenance: dict[str, Any] = {
         "mondo_release": mondo.version,
-        "rule_id": rule.id,
-        "rule_version": rule.version,
         "as_of": cfg.as_of.isoformat(),
         "source": str(cfg.store_dir),
     }
     report.records = build_index(cfg.index_path, records(), spec, provenance)
+    if len(bands) > 1:
+        raise BuildError(
+            f"The packets' aggregation rules band scores differently ({sorted(bands)}); "
+            "the list's score gauge can only show one set of bands."
+        )
 
     _prepare_site_dir(cfg.site_dir)
     _vendor(cfg.site_dir, cfg.node_modules)
@@ -306,9 +327,9 @@ def build(cfg: BuildConfig) -> BuildReport:
     site_config["first_page"] = "first-page.json"
     (cfg.site_dir / "config.json").write_text(json.dumps(site_config, indent=2) + "\n")
     # Names for values the schema marks with browser_labels, from the registries.
-    spec["labels"] = {"resources": {r.id: r.name for r in builder.registry.resources.values()}}
-    # The score rule's bands (D-047), strongest first, for the score gauge.
-    spec["score_bands"] = [{"min": low, "label": label} for low, label in rule.bands]
+    spec["labels"] = {"resources": dict(sorted(names.items()))}
+    # The aggregation rules' bands (D-047) on the -1 .. +1 gauge, strongest first.
+    spec["score_bands"] = gauge_bands(list(next(iter(bands)))) if bands else []
     # Where ids link to, by prefix (#38).
     spec["links"] = links
     (cfg.site_dir / "view-spec.json").write_text(json.dumps(spec, indent=1) + "\n")

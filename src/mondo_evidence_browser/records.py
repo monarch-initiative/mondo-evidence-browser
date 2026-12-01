@@ -1,22 +1,21 @@
 """Build BrowserRecords: a source packet plus everything the browser computes.
 
 A BrowserRecord (see ``schema/browser.yaml``) is the packet itself, unchanged, plus:
-its Mondo membership (the tab), claim type, sources, D-063 inclusion score with its
-components, review status from the curators' sign-offs, and record version. Slot names
-here are the schema's; tests validate every record against the schema.
+the Mondo labels of its subject and object, its Mondo membership (the tab), claim type,
+sources, inclusion score with how the packet's own rule computed it, review status from
+the curators' sign-offs, and record version. Slot names here are the schema's; tests
+validate every record against the schema.
 """
 
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
-from datetime import date
 from typing import Any
 
 from mondo_evidence_browser.adapters import adapt
 from mondo_evidence_browser.mondo import MondoRelease
-from mondo_evidence_browser.registry import Registry
-from mondo_evidence_browser.score import ScoreResult, ScoreRule
+from mondo_evidence_browser.score import ScoreResult, score_packet
 
 OPEN_STATUSES = ("unreviewed", "stale", "deferred")
 """Review statuses that put a record in the curation queue (deferred: D-053)."""
@@ -112,21 +111,18 @@ def _names(names: list[str]) -> str:
     return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
 
 
-def verdict(result: Any, registry: Registry) -> str:
+def verdict(result: Any, names: Mapping[str, str]) -> str:
     """What the evidence amounts to, in a line a curator reads first.
 
-    Counts independent sources (clusters, D-046) for and against, names them, and
-    gives the score with its band and whether the rule is calibrated yet.
+    Counts independent sources (clusters, D-046) for and against, names them (by the
+    names in ``names``, e.g. ``infores:omim`` → OMIM), and gives the score with its band.
     """
 
     def side(direction: int) -> tuple[int, list[str]]:
         lines = [x for x in result.lines if x.included and x.direction * direction > 0]
         clusters = {x.cluster for x in lines}
-        sources = {registry.resource_id(x.source) for x in lines}
-        names = sorted(
-            registry.resources[r].name if r in registry.resources else r for r in sources
-        )
-        return len(clusters), names
+        sources = {x.source for x in lines if x.source}
+        return len(clusters), sorted(names.get(r, r) for r in sources)
 
     supported, for_names = side(1)
     disputed, against_names = side(-1)
@@ -146,7 +142,7 @@ def verdict(result: Any, registry: Registry) -> str:
     else:
         evidence = "No evidence counts towards the score yet."
     if result.value is None:
-        score = "Not scored: no rule covers this claim type."
+        score = "Not scored: the packet has no rule for this claim type."
     else:
         score = f"Score {result.value:.2f}, {result.band}."
     caveat = " Rule not yet calibrated." if "uncalibrated" in str(result.rule_version) else ""
@@ -193,37 +189,53 @@ def inclusion_score(result: ScoreResult, summary: str | None = None) -> dict[str
     )
 
 
+def resource_names(raw: Mapping[str, Any]) -> dict[str, str]:
+    """Names of the resources in a packet's reference snapshot, by id.
+
+    >>> resource_names({"reference_snapshot": {"resources": [
+    ...     {"id": "infores:omim", "label": "OMIM"}]}})
+    {'infores:omim': 'OMIM'}
+    """
+    snapshot = raw.get("reference_snapshot") or {}
+    return {
+        r["id"]: r.get("label") or r["id"] for r in snapshot.get("resources") or [] if "id" in r
+    }
+
+
 @dataclass(frozen=True)
 class RecordBuilder:
     """Everything needed to turn packets into records."""
 
-    rule: ScoreRule
-    registry: Registry
     mondo: MondoRelease
-    as_of: date
 
     def build(
         self, raw: Mapping[str, Any], decisions: Iterable[Mapping[str, Any]] = ()
     ) -> dict[str, Any] | None:
         """The BrowserRecord for a packet, or None if no adapter recognises it.
 
-        ``decisions`` are the packet's sign-offs, oldest first.
+        ``decisions`` are the packet's sign-offs, oldest first. Raises
+        :class:`~mondo_evidence_browser.score.ScoreMismatch` for a packet whose stored
+        score its own evidence does not give.
         """
         record = adapt(raw)
         if record is None:
             return None
-        result = self.rule.score(record, self.registry, self.as_of)
+        result = score_packet(raw, record)
         version = record.version
         return _drop_none(
             {
                 **raw,
+                # The packet is an EvidencePacket; as a record it is the browser's subclass.
+                "type": "BrowserRecord",
+                "subject_label": self.mondo.label(record.subject),
+                "object_label": record.object_label or self.mondo.label(record.object),
                 "mondo_membership": self.mondo.membership(
                     record.subject, record.predicate, record.object
                 ),
                 "mondo_release": self.mondo.version,
                 "claim_type": record.claim_type,
                 "sources": list(record.sources),
-                "inclusion_score": inclusion_score(result, verdict(result, self.registry)),
+                "inclusion_score": inclusion_score(result, verdict(result, resource_names(raw))),
                 "review_status": review_status(decisions, version, result.rule_version),
                 "record_version": version,
             }

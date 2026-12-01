@@ -1,8 +1,10 @@
 """Shared fixtures.
 
-``tests/fixtures/packets_000.jsonl`` holds 23 real packets copied from the mondo-ai
-merged store (``packet_store_merged``), chosen to cover every predicate/source pair
-present there, the multi-source packets, and every packet for MONDO:0008814.
+``tests/fixtures/packets_000.jsonl`` holds 24 real SIEVE profile packets copied from
+mondo-ai's merged store (``packet_store_merged``, 2026-11-23): every packet for
+arginase deficiency (MONDO:0008814) and amyotrophic lateral sclerosis (MONDO:0004976),
+which between them have synonyms, mappings and subclass claims, one to three sources,
+ICD-10-CM, lexical-match scores and both review states; and one disputed mapping.
 """
 
 import json
@@ -36,5 +38,5 @@ def raw_by_id(raw_packets: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
 
 @pytest.fixture
 def config_dir() -> Path:
-    """The repository's config directory (score rule + registries)."""
+    """The repository's config directory (agents, links)."""
     return CONFIG

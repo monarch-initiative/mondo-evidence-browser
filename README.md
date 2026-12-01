@@ -34,10 +34,11 @@ ruff. `just test-unit` and `just test-browser` run each half on its own.
     counts as in Mondo when the term has the same text with the same scope, ignoring
     case and spacing. A subclass counts when the term has that `is_a`.
   - Claim types the build can't compare with a release yet (anything but synonyms and
-    subclass placement) are marked **Not checked** rather than guessed. They get a
-    third tab, which only appears when it has records.
-  - On the real mondo-ai store (6,495 records) against Mondo 2026-10-06: 3,898 are in
-    Mondo, 2,597 are candidates, none unchecked.
+    subclass placement; today, mappings) are marked **Not checked** rather than
+    guessed. They get a third tab, which only appears when it has records.
+  - On mondo-ai's SIEVE profile store of 2026-11-23 (109,541 records: 48,071 synonyms,
+    32,646 mappings, 28,824 subclass claims) against Mondo 2026-10-06: 33,217 are in
+    Mondo, 43,678 are candidates, and 32,646 (the mappings) are not checked.
 - **A lazy, sortable table**, sorted by inclusion score by default. Columns, sortable
   columns, filters and search all come from the schema.
   - For every sortable column the index stores each row's rank within its tab, with
@@ -49,7 +50,8 @@ ruff. `just test-unit` and `just test-browser` run each half on its own.
   - The browser fetches only the database pages it needs. Tested on a 6,900-record
     index: opening page 100 directly reads under 10% of the file, and loading,
     re-sorting and paging under 20%.
-- **The score with its components:**
+- **The score with its components,** as mondo-ai computed it with the rule frozen in
+  the packet (see "Inclusion score" below):
   - the score S;
   - its band;
   - the rule and rule version;
@@ -208,8 +210,8 @@ wrong data.
 | What is shown: columns, sort, filters, tabs, row preview, form, labels, explanations | [`schema/browser.yaml`](src/mondo_evidence_browser/schema/browser.yaml) annotations | Mistakes fail the build; the CI schema-swap test rebuilds with a modified schema |
 | The upstream evidence schema | `just vendor-schema`, then fix what the build names | A renamed or removed slot that `browser.yaml` refines fails the build |
 | The source packet format | one adapter in [`adapters.py`](src/mondo_evidence_browser/adapters.py) | Unrecognised packets are counted and reported |
-| Score numbers: strengths, priors, k, floor | [`config/rules/inclusion-score.yaml`](config/rules/inclusion-score.yaml), with a new `version` | Scores and sign-offs record the version; older sign-offs become "signed off on an older version" |
-| Source quality, dependence, agent trust, who may sign off | [`config/resources.yaml`](config/resources.yaml), [`config/agents.yaml`](config/agents.yaml) | Levels are dated, so re-rating does not rewrite past scores |
+| Score numbers: strengths, priors, k, floor, source quality | upstream: mondo-ai's aggregation rules, frozen in each packet's `reference_snapshot` | The build recomputes every score from its packet and refuses one that does not match; sign-offs record the rule version, so older ones become "signed off on an older version" |
+| Agent trust, who may sign off | [`config/agents.yaml`](config/agents.yaml) | Levels are dated, so re-rating does not rewrite past sign-offs |
 | The D-063 formula itself | [`score.py`](src/mondo_evidence_browser/score.py) | `tests/test_score.py`, including the requirements' worked examples |
 | Where an id links to (OLS, a source's own site) | [`config/links.yaml`](config/links.yaml): a URL template per prefix; others go through bioregistry.io | A template without `{id}` fails the build |
 | Which claim types are checked against Mondo | `CHECKED_PREDICATES` and `contains` in [`mondo.py`](src/mondo_evidence_browser/mondo.py) | Unsupported claim types show as "Not checked" |
@@ -269,21 +271,27 @@ L   = L0 + k · Σ over independence clusters of w      (strongest line per clus
 S   = tanh(L / 2) ∈ (−1, 1)
 ```
 
-The rule is in [`config/rules/inclusion-score.yaml`](config/rules/inclusion-score.yaml)
-(version `0.1.0-uncalibrated`), using [`config/resources.yaml`](config/resources.yaml)
-for source quality and dependence, and [`config/agents.yaml`](config/agents.yaml) for
-trust and sign-off rights.
+mondo-ai computes S with SIEVE's reference implementation and writes it on the
+statement. Everything it used travels in the packet's `reference_snapshot`: the claim
+type's aggregation rule (k, the claim prior per proposing channel, the confidence
+floor, the default quality, the strength bands) and each resource's quality rating.
+Each line carries its strength s and independence cluster.
 
-**Every number in the rule is a placeholder:** calibration is a design task in D-063.
-The values reproduce the D-063 Q2 worked example in `tests/test_score.py` (0.62 for a
-community contributor, 0.92 for a ClinGen panel). Claim types without a rule show as
-unscored rather than 0.
+The browser shows S as stored and recomputes it from those, line by line
+([`score.py`](src/mondo_evidence_browser/score.py)), to show curators how it came
+about. If the recomputed S differs from the stored one, the build stops: it never
+shows a score it cannot explain. On the 2026-11-23 store all 109,541 match.
+
+mondo-ai describes its numbers as illustrative: calibration is still the D-063 design
+task. Claim types without a rule show as unscored rather than 0.
 
 ## Data and repository
 
-- **Packets:** the real mondo-ai packet store. The test fixtures are 23 of those
-  packets plus the real Mondo stanzas of their terms. The browser tests' 6,900-record
-  laziness check replicates those packets under new ids; nothing synthetic ships.
+- **Packets:** the real mondo-ai packet store (SIEVE profile, `packets_*.jsonl.gz`).
+  The test fixtures are 24 of those packets (every packet for arginase deficiency and
+  for amyotrophic lateral sclerosis, and one disputed mapping) plus the real Mondo
+  stanzas of their terms. The browser tests' 7,200-record laziness check replicates
+  those packets under new ids; nothing synthetic ships.
 - **Repository:** generated from
   [monarch-project-copier](https://github.com/monarch-initiative/monarch-project-copier)
   (`.copier-answers.yml`, update with `just _update-template`), then modernised. CI

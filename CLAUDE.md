@@ -55,8 +55,10 @@ when interfacing with external systems (ORCID, the network, untrusted tokens).
   deployed, the stateless service commits one file per decision to a GitHub repo
   (`decision_store.py`) and checks records against per-record lookup shards
   (`lookup.py`), never the whole index. Deployment is free and documented in DEPLOY.md.
-- **The score rule is versioned** (`config/rules/*.yaml`). Bump the version whenever
-  a number changes.
+- **The score comes from the packet.** mondo-ai scores each packet with the
+  aggregation rule frozen in its `reference_snapshot`; `score.py` recomputes it from
+  there to show the steps, and the build refuses a packet whose stored score does not
+  match. The browser has no score rule of its own.
 - **Requirement IDs (D-0NN)** refer to the Mondo evidence, provenance and confidence
   requirements, which are still a draft.
 

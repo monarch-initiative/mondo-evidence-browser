@@ -57,37 +57,64 @@ function tone(spec, record) {
 // The record's own slots, laid out by the schema: sections (browser_section) as panels,
 // folds (browser_collapsed) as closed <details>, anything else in a "Details" panel.
 // The evidence section (browser_role: evidence) opens with the map of its sources.
+// A hidden single-valued object (the statement, which is the heading) still gives the
+// page its slots that are marked as a section or a fold (e.g. its evidence lines).
+function nestedEntries(spec, record) {
+  const entries = [];
+  for (const parent of spec.classes[spec.root].slots) {
+    if (parent.layout !== "hidden" || parent.kind !== "class" || parent.multivalued) continue;
+    const cls = spec.classes[spec.overlays?.[parent.class] ?? parent.class];
+    for (const s of cls?.slots || []) {
+      const value = record[parent.name]?.[s.name];
+      if ((s.section || s.collapsed) && s.layout !== "hidden" && !isEmpty(value)) entries.push({ slot: s, value });
+    }
+  }
+  return entries;
+}
+
 function layout(spec, record, covered, ctx) {
   const components = spec.roles?.components ? getPath(record, spec.roles.components) : null;
   const slots = spec.classes[spec.root].slots.filter(
     (s) => s.layout !== "hidden" && !covered.has(s.name) && !isEmpty(record[s.name]),
   );
-  const sections = slots
-    .filter((s) => s.section)
-    .map((s) =>
+  const entries = [...slots.map((s) => ({ slot: s, value: record[s.name], top: true })), ...nestedEntries(spec, record)];
+  const sections = entries
+    .filter(({ slot: s }) => s.section)
+    .map(({ slot: s, value }) =>
       el(
         "section",
         { class: `panel section-${s.section.toLowerCase().replace(/[^a-z0-9]+/g, "-")} ${s.section === "Evidence" ? "evidence" : ""}`.trim(), "data-slot": s.name },
         el("h2", {}, s.section),
         s.role === "evidence" && !isEmpty(components) ? evidenceMap(spec, components, ctx) : null,
-        renderValue(spec, s, record[s.name], 0, ctx),
+        renderValue(spec, s, value, 0, ctx),
       ),
     );
   const folds = new Map();
-  for (const s of slots.filter((x) => x.collapsed && !x.section)) {
-    folds.set(s.collapsed, [...(folds.get(s.collapsed) || []), s.name]);
+  for (const entry of entries.filter(({ slot: s }) => s.collapsed && !s.section)) {
+    folds.set(entry.slot.collapsed, [...(folds.get(entry.slot.collapsed) || []), entry]);
   }
-  const folded = [...folds].map(([title, names]) =>
-    el(
-      "details",
-      { class: "panel fold" },
-      el("summary", {}, title),
-      // A fold of one class-valued slot shows that object directly, without a label.
-      names.length === 1 && slots.find((s) => s.name === names[0]).kind === "class"
-        ? renderValue(spec, slots.find((s) => s.name === names[0]), record[names[0]], 0, ctx)
-        : renderObject(spec, spec.root, record, 0, { only: names, ctx }),
-    ),
-  );
+  const folded = [...folds].map(([title, group]) => {
+    const top = group.filter((e) => e.top).map((e) => e.slot.name);
+    const nested = group.filter((e) => !e.top);
+    // A fold of one class-valued slot shows that object directly, without a label.
+    const body =
+      group.length === 1 && group[0].slot.kind === "class"
+        ? renderValue(spec, group[0].slot, group[0].value, 0, ctx)
+        : [
+            top.length ? renderObject(spec, spec.root, record, 0, { only: top, ctx }) : null,
+            nested.length
+              ? el(
+                  "dl",
+                  { class: "object" },
+                  nested.flatMap((e) => [
+                    el("dt", {}, slotTitle(e.slot)),
+                    el("dd", { "data-slot": e.slot.name, class: e.slot.kind === "class" ? "nested" : null }, renderValue(spec, e.slot, e.value, 1, ctx)),
+                  ]),
+                )
+              : null,
+          ];
+    return el("details", { class: "panel fold" }, el("summary", {}, title), body);
+  });
   const rest = slots.filter((s) => !s.section && !s.collapsed).map((s) => s.name);
   const details = rest.length
     ? el("section", { class: "panel detail" }, el("h2", {}, "Details"), renderObject(spec, spec.root, record, 0, { only: rest, ctx }))

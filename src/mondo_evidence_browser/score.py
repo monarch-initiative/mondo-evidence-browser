@@ -1,33 +1,37 @@
-"""The Mondo inclusion score (requirement D-063).
+"""The inclusion score of a SIEVE packet, with how it was computed (D-063).
 
-One number in (-1, 1) per statement that ranks the curation queue (D-047) and that a
-human signs off (D-048)::
+mondo-ai scores every packet with SIEVE's reference implementation and writes the
+score S on the statement. Everything that went into it travels in the packet: the
+claim type's aggregation rule and the resources' quality ratings, in its
+``reference_snapshot``. This module recomputes S from those, the same way::
 
     w_i = d_i * s_i * q_i * c_i              per evidence line
-    L   = L0 + k * sum of w over independence clusters (strongest line per cluster)
-    S   = tanh(L / 2)                         (= 2 * P(true) - 1)
+    L   = L0 + k * sum of w, strongest line per independence cluster
+    S   = tanh(L / 2)
 
-The rule's parameters live in ``config/rules/*.yaml`` with an id and version, and every
-:class:`ScoreResult` names the version that produced it, so a sign-off can be checked
-against the score it was given on. The result keeps a per-line breakdown so the
-browser can show curators why a statement scores what it does.
+so curators can see why a statement scores what it does. The packet's own S is the
+score; if the recomputed one disagrees, the packet is inconsistent and
+:func:`score_packet` raises :class:`ScoreMismatch` (the build refuses it).
 """
 
 from __future__ import annotations
 
 import math
+import re
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass, field, replace
-from datetime import date
-from pathlib import Path
 from typing import Any
 
-import yaml
-
 from mondo_evidence_browser.model import EvidenceLine, EvidenceRecord
-from mondo_evidence_browser.registry import Registry
 
 DIRECTIONS = {"supports": 1, "disputes": -1}
+
+TOLERANCE = 5e-4
+"""How far the recomputed S may be from the packet's (which mondo-ai rounds to 4 places)."""
+
+
+class ScoreMismatch(ValueError):
+    """A packet's stored score is not what its own evidence and rule give."""
 
 
 @dataclass(frozen=True)
@@ -56,266 +60,197 @@ class ScoreResult:
 
     value: float | None
     band: str
-    rule_id: str
-    rule_version: str
+    rule_id: str | None
+    rule_version: str | None
     claim_type: str | None
     channel: str
-    as_of: str
+    as_of: str | None
     L0: float | None
-    k: float
+    k: float | None
     L: float | None
     lines: tuple[LineScore, ...]
     notes: tuple[str, ...] = field(default=())
 
     def to_dict(self) -> dict[str, Any]:
-        """Plain-JSON form, as stored in the index and served by the API."""
+        """Plain-JSON form."""
         return asdict(self)
 
 
-@dataclass(frozen=True)
-class ClaimTypeRule:
-    """Strengths per evidence kind and priors per proposing channel for one claim type."""
-
-    strengths: Mapping[str, float]
-    priors: Mapping[str, float]
-
-    def prior(self, channel: str) -> float:
-        """Claim prior L0 for a channel, falling back to the ``default`` prior."""
-        return self.priors.get(channel, self.priors.get("default", 0.0))
+BAND = re.compile(r"^\s*(\w+)\s*(>=|<)\s*([-\d.]+)\s*$")
 
 
-@dataclass(frozen=True)
-class ScoreRule:
-    """A declared, versioned aggregation rule (D-048, D-054)."""
+def band(value: float | None, bands: list[str]) -> str:
+    """The rule's band for |S|, with the direction: "strong support", "weak dispute".
 
-    id: str
-    version: str
-    k: float
-    confidence_floor: float
-    default_confidence: float
-    default_resource_quality: float
-    trust_levels: Mapping[str, float]
-    judgement_kinds: frozenset[str]
-    claim_types: Mapping[str, ClaimTypeRule]
-    bands: tuple[tuple[float, str], ...]
+    >>> bands = ["strong >= 0.8", "moderate >= 0.4", "weak < 0.4"]
+    >>> band(0.91, bands), band(0.5, bands), band(-0.35, bands), band(None, bands)
+    ('strong support', 'moderate support', 'weak dispute', 'unscored')
+    >>> band(0.0, bands)
+    'no net evidence'
+    """
+    if value is None:
+        return "unscored"
+    if value == 0:
+        return "no net evidence"
+    side = "support" if value > 0 else "dispute"
+    for entry in bands:
+        found = BAND.match(entry)
+        if not found:
+            continue
+        label, op, limit = found.group(1), found.group(2), float(found.group(3))
+        if (op == ">=" and abs(value) >= limit) or (op == "<" and abs(value) < limit):
+            return f"{label} {side}"
+    return side
 
-    @classmethod
-    def from_dict(cls, spec: Mapping[str, Any]) -> ScoreRule:
-        """Build a rule from its parsed YAML."""
-        return cls(
-            id=spec["id"],
-            version=str(spec["version"]),
-            k=float(spec["k"]),
-            confidence_floor=float(spec["confidence_floor"]),
-            default_confidence=float(spec["default_confidence"]),
-            default_resource_quality=float(spec["default_resource_quality"]),
-            trust_levels=dict(spec.get("trust_levels", {})),
-            judgement_kinds=frozenset(spec.get("judgement_kinds", ())),
-            claim_types={
-                ct: ClaimTypeRule(dict(r.get("strengths", {})), dict(r.get("priors", {})))
-                for ct, r in spec["claim_types"].items()
-            },
-            bands=tuple(
-                sorted(((float(b["min"]), b["label"]) for b in spec["bands"]), reverse=True)
-            ),
+
+def _rule(raw: Mapping[str, Any]) -> Mapping[str, Any] | None:
+    """The aggregation rule for the packet's claim type, from its reference snapshot."""
+    statement = raw.get("statement") or {}
+    rules = (raw.get("reference_snapshot") or {}).get("aggregation_rules") or []
+    return next((r for r in rules if r.get("claim_type") == statement.get("type")), None)
+
+
+def _qualities(raw: Mapping[str, Any]) -> dict[str, float]:
+    """Each resource's latest quality rating in the packet's reference snapshot."""
+    out: dict[str, float] = {}
+    for resource in (raw.get("reference_snapshot") or {}).get("resources") or []:
+        ratings = sorted(
+            resource.get("quality_ratings") or [], key=lambda r: str(r.get("valid_from", ""))
         )
+        if ratings and ratings[-1].get("level") is not None:
+            out[resource["id"]] = float(ratings[-1]["level"])
+    return out
 
-    @classmethod
-    def from_yaml(cls, path: Path) -> ScoreRule:
-        """Load a rule file such as ``config/rules/inclusion-score.yaml``."""
-        return cls.from_dict(yaml.safe_load(path.read_text()))
 
-    def band(self, value: float | None) -> str:
-        """Categorical label for a score (D-047: labels derived from score bands)."""
-        if value is None:
-            return "unscored"
-        for minimum, label in self.bands:
-            if value >= minimum:
-                return label
-        return self.bands[-1][1]
+def score_packet(raw: Mapping[str, Any], record: EvidenceRecord) -> ScoreResult:
+    """Recompute the packet's score from its own rule, and check it against the stored one.
 
-    def score(self, record: EvidenceRecord, registry: Registry, as_of: date) -> ScoreResult:
-        """Score a record with registry levels as of ``as_of``."""
-        ct_rule = self.claim_types.get(record.claim_type or "")
-        if ct_rule is None:
-            return ScoreResult(
-                value=None,
-                band=self.band(None),
-                rule_id=self.id,
-                rule_version=self.version,
-                claim_type=record.claim_type,
-                channel=record.proposing_channel,
-                as_of=as_of.isoformat(),
-                L0=None,
-                k=self.k,
-                L=None,
-                lines=tuple(
-                    _excluded(line, f"no rule for claim type {record.claim_type}")
-                    for line in record.lines
-                ),
-                notes=(f"Rule {self.id} {self.version} has no rule for this claim type.",),
-            )
-        lines = [self._line(line, ct_rule, registry, as_of) for line in record.lines]
-        lines = self._cap_judgements(lines)
-        lines = self._keep_strongest_per_cluster(lines, registry)
-        L0 = ct_rule.prior(record.proposing_channel)
-        L = L0 + self.k * sum(line.w or 0.0 for line in lines if line.included)
-        value = math.tanh(L / 2)
+    >>> from mondo_evidence_browser.adapters import adapt
+    >>> rule = {"id": "r", "version": "1.0", "claim_type": "SynonymStatement",
+    ...         "scaling_factor": 2.0, "default_quality": 0.5,
+    ...         "strength_bands": ["strong >= 0.8", "moderate >= 0.4", "weak < 0.4"]}
+    >>> line = {"id": "l", "type": "SieveEvidenceLine",
+    ...         "direction_of_evidence_provided": "supports",
+    ...         "score_of_evidence_provided": 0.9, "has_evidence_items": []}
+    >>> packet = {"id": "p", "statement": {"type": "SynonymStatement", "subject": "MONDO:1",
+    ...     "predicate": {"code": "oboInOwl:hasExactSynonym"}, "object": "x", "score": 0.4219,
+    ...     "has_evidence_lines": [line]}, "reference_snapshot": {"aggregation_rules": [rule]}}
+    >>> result = score_packet(packet, adapt(packet))
+    >>> round(result.L, 4), result.value, result.band
+    (0.9, 0.4219, 'moderate support')
+    """
+    statement = raw.get("statement") or {}
+    rule = _rule(raw)
+    stored = statement.get("score")
+    if rule is None:
         return ScoreResult(
-            value=value,
-            band=self.band(value),
-            rule_id=self.id,
-            rule_version=self.version,
+            value=None,
+            band=band(None, []),
+            rule_id=None,
+            rule_version=None,
             claim_type=record.claim_type,
             channel=record.proposing_channel,
-            as_of=as_of.isoformat(),
-            L0=L0,
-            k=self.k,
-            L=L,
-            lines=tuple(lines),
+            as_of=raw.get("version"),
+            L0=None,
+            k=None,
+            L=None,
+            lines=tuple(
+                _excluded(line, "no aggregation rule for this claim type") for line in record.lines
+            ),
+            notes=("The packet has no aggregation rule for this claim type.",),
         )
-
-    def _line(
-        self, line: EvidenceLine, ct_rule: ClaimTypeRule, registry: Registry, as_of: date
-    ) -> LineScore:
-        """Direction, strength, source prior and confidence of one line."""
-        kind = line.kind
-        direction = DIRECTIONS.get((line.direction or "").lower())
-        if direction is None:
-            return _excluded(line, f"direction {line.direction!r} carries no support or dispute")
-        s = ct_rule.strengths.get(kind.value)
-        if s is None:
-            return _excluded(line, f"no strength for {kind.value} evidence under this rule")
-        q, q_basis = self._source_prior(line, registry, as_of)
-        if line.confidence is not None:
-            c, c_basis = line.confidence, "RECORDED"
-        else:
-            c, c_basis = self.default_confidence, "PRIOR"
-        base = LineScore(
-            line_id=line.id,
-            kind=kind.value,
-            source=line.source,
-            direction=direction,
-            s=s,
-            q=q,
-            q_basis=q_basis,
-            c=c,
-            c_basis=c_basis,
-            w=None,
-            cluster=None,
-            included=False,
+    k = float(rule.get("scaling_factor", 1.0))
+    floor = float(rule.get("confidence_floor", 0.0))
+    default_quality = float(rule.get("default_quality", 0.5))
+    priors = {
+        str(p.get("channel")): float(p.get("log_odds", 0.0)) for p in rule.get("claim_priors") or []
+    }
+    L0 = priors.get(record.proposing_channel, 0.0)
+    qualities = _qualities(raw)
+    lines = [_line(line, qualities, default_quality, floor) for line in record.lines]
+    lines = _keep_strongest_per_cluster(lines)
+    L = L0 + k * sum(line.w or 0.0 for line in lines if line.included)
+    computed = math.tanh(L / 2)
+    if stored is not None and abs(computed - float(stored)) > TOLERANCE:
+        raise ScoreMismatch(
+            f"{raw.get('id')}: stored score {stored} but its evidence and rule "
+            f"{rule.get('id')} give {computed:.4f}"
         )
-        if c < self.confidence_floor:
-            return replace(base, reason=f"confidence {c} below floor {self.confidence_floor}")
-        return replace(base, w=direction * s * q * c, included=True)
+    value = float(stored) if stored is not None else computed
+    return ScoreResult(
+        value=value,
+        band=band(value, list(rule.get("strength_bands") or [])),
+        rule_id=rule.get("id"),
+        rule_version=str(rule["version"]) if rule.get("version") is not None else None,
+        claim_type=record.claim_type,
+        channel=record.proposing_channel,
+        as_of=raw.get("version"),
+        L0=L0,
+        k=k,
+        L=L,
+        lines=tuple(lines),
+    )
 
-    def _source_prior(
-        self, line: EvidenceLine, registry: Registry, as_of: date
-    ) -> tuple[float, str]:
-        """Agent trust for judgement lines, resource quality for everything else (Q2)."""
-        source = line.source
-        if line.kind.value in self.judgement_kinds:
-            trust = registry.agent_trust(source, as_of) if source else None
-            if trust is not None:
-                return trust, "agent registry"
-            level = line.items[0].raw.get("trust_level") if line.items else None
-            if isinstance(level, str) and level in self.trust_levels:
-                return self.trust_levels[level], f"trust_level {level}"
-            return self.default_resource_quality, "default (agent not registered)"
-        quality = registry.resource_quality(source, as_of) if source else None
-        if quality is not None:
-            return quality, "resource registry"
-        return self.default_resource_quality, "default (resource not registered)"
 
-    def _cap_judgements(self, lines: list[LineScore]) -> list[LineScore]:
-        """Cap judgement lines at trust x strength of the evidence they rest on (Q5).
+def _line(
+    line: EvidenceLine, qualities: Mapping[str, float], default_quality: float, floor: float
+) -> LineScore:
+    """Direction, strength, source quality and confidence of one line."""
+    direction = DIRECTIONS.get((line.direction or "").lower())
+    if direction is None:
+        return _excluded(line, f"direction {line.direction!r} carries no support or dispute")
+    if line.stored_score is None:
+        return _excluded(line, "the line has no strength")
+    if line.source is not None and line.source in qualities:
+        q, q_basis = qualities[line.source], "packet's resource rating"
+    else:
+        q, q_basis = default_quality, "rule default (source not rated)"
+    if line.confidence is not None:
+        c, c_basis = line.confidence, "RECORDED"
+    else:
+        c, c_basis = 1.0, "PRIOR"
+    base = LineScore(
+        line_id=line.id,
+        kind=line.kind.value,
+        source=line.source,
+        direction=direction,
+        s=line.stored_score,
+        q=q,
+        q_basis=q_basis,
+        c=c,
+        c_basis=c_basis,
+        w=None,
+        cluster=line.cluster or line.id,
+        included=False,
+    )
+    if c < floor:
+        return replace(base, reason=f"confidence {c} below floor {floor}")
+    return replace(base, w=direction * line.stored_score * q * c, included=True)
 
-        No source records what an agent read yet (D-059), so the agent is assumed to
-        have read every other line on the statement.
-        """
-        read = [
-            line.s or 0.0
-            for line in lines
-            if line.included and line.kind not in self.judgement_kinds
-        ]
-        read_strength = max(read, default=0.0)
-        capped = []
-        for line in lines:
-            if line.included and line.kind in self.judgement_kinds and line.w is not None:
-                cap = (line.q or 0.0) * read_strength
-                if abs(line.w) > cap:
-                    line = replace(
-                        line,
-                        w=math.copysign(cap, line.w) if cap else 0.0,
-                        capped=True,
-                        reason=f"capped at trust x strength read = {cap:.2f} (D-063 Q5)",
-                    )
-            capped.append(line)
-        return capped
 
-    def _keep_strongest_per_cluster(
-        self, lines: list[LineScore], registry: Registry
-    ) -> list[LineScore]:
-        """Group included lines into independence clusters; only the strongest counts."""
-        parent: dict[str, str] = {}
-
-        def find(x: str) -> str:
-            parent.setdefault(x, x)
-            while parent[x] != x:
-                parent[x] = parent[parent[x]]
-                x = parent[x]
-            return x
-
-        def union(a: str, b: str) -> None:
-            ra, rb = find(a), find(b)
-            if ra != rb:
-                parent[max(ra, rb)] = min(ra, rb)
-
-        keys: list[str | None] = []
-        for index, line in enumerate(lines):
-            if not line.included:
-                keys.append(None)
-            elif line.kind in self.judgement_kinds:
-                keys.append(f"agent:{line.source or index}")
-            elif line.source is None:
-                keys.append(f"line:{line.line_id or index}")
-            else:
-                resource = registry.resource_id(line.source)
-                for ancestor in registry.derived_from(resource):
-                    union(resource, ancestor)
-                keys.append(resource)
-        for key in keys:
-            if key is not None:
-                find(key)
-
-        strongest: dict[str, int] = {}
-        for index, key in enumerate(keys):
-            if key is None:
-                continue
-            root = find(key)
-            best = strongest.get(root)
-            if best is None or abs(lines[index].w or 0.0) > abs(lines[best].w or 0.0):
-                strongest[root] = index
-
-        result = []
-        for index, (line, key) in enumerate(zip(lines, keys, strict=True)):
-            if key is None:
-                result.append(line)
-                continue
-            root = find(key)
-            line = replace(line, cluster=root)
-            winner = strongest[root]
-            if winner != index:
-                line = replace(
-                    line,
-                    included=False,
-                    reason=(
-                        f"dependent: same independence cluster as {lines[winner].source} "
-                        "(D-046), only the strongest line counts"
-                    ),
-                )
-            result.append(line)
-        return result
+def _keep_strongest_per_cluster(lines: list[LineScore]) -> list[LineScore]:
+    """Only the strongest line of each independence cluster counts (D-046)."""
+    strongest: dict[str, int] = {}
+    for index, line in enumerate(lines):
+        if not line.included or line.cluster is None:
+            continue
+        best = strongest.get(line.cluster)
+        if best is None or abs(line.w or 0.0) > abs(lines[best].w or 0.0):
+            strongest[line.cluster] = index
+    result = []
+    for index, line in enumerate(lines):
+        winner = strongest.get(line.cluster or "")
+        if line.included and winner is not None and winner != index:
+            line = replace(
+                line,
+                included=False,
+                reason=(
+                    f"dependent: same independence cluster as {lines[winner].source} "
+                    "(D-046), only the strongest line counts"
+                ),
+            )
+        result.append(line)
+    return result
 
 
 def _excluded(line: EvidenceLine, reason: str) -> LineScore:
@@ -330,7 +265,35 @@ def _excluded(line: EvidenceLine, reason: str) -> LineScore:
         c=None,
         c_basis=None,
         w=None,
-        cluster=None,
+        cluster=line.cluster,
         included=False,
         reason=reason,
     )
+
+
+def gauge_bands(strength_bands: list[str]) -> list[dict[str, Any]]:
+    """A rule's bands of |S| as bands on the -1 .. +1 gauge, strongest support first.
+
+    >>> bands = gauge_bands(["strong >= 0.8", "moderate >= 0.4", "weak < 0.4"])
+    >>> [(b["min"], b["label"]) for b in bands][:3]
+    [(0.8, 'strong support'), (0.4, 'moderate support'), (0.0, 'weak support')]
+    >>> [(b["min"], b["label"]) for b in bands][3:]
+    [(-0.4, 'weak dispute'), (-0.8, 'moderate dispute'), (-1.0, 'strong dispute')]
+    """
+    limits: list[tuple[float, str]] = []  # (lower bound of |S|, label), strongest first
+    for entry in strength_bands:
+        found = BAND.match(entry)
+        if found:
+            lower = float(found.group(3)) if found.group(2) == ">=" else 0.0
+            limits.append((lower, found.group(1)))
+    limits.sort(reverse=True)
+    support: list[dict[str, Any]] = [
+        {"min": lower, "label": f"{label} support"} for lower, label in limits
+    ]
+    uppers = [1.0] + [lower for lower, _ in limits[:-1]]  # each band's upper |S|
+    # Disputes mirror the supports: weakest first, so the gauge reads +1 down to -1.
+    dispute: list[dict[str, Any]] = [
+        {"min": -upper, "label": f"{label} dispute"}
+        for upper, (_, label) in reversed(list(zip(uppers, limits, strict=True)))
+    ]
+    return support + dispute

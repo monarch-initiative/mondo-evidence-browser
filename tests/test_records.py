@@ -12,21 +12,16 @@ from linkml.validator import validate
 from mondo_evidence_browser.model import packet_version
 from mondo_evidence_browser.mondo import MondoRelease
 from mondo_evidence_browser.records import RecordBuilder, current_review_states, review_status
-from mondo_evidence_browser.registry import Registry
-from mondo_evidence_browser.score import ScoreRule
 from mondo_evidence_browser.viewspec import SCHEMA_PATH
 
 AS_OF = date(2026, 10, 20)
-PACKET = "pkt_9c18e79339f2"  # arginase deficiency, exact synonym "Arginase deficiency"
+PACKET = "mondoai:pkt/7e6679db8d3d"  # arginase deficiency, exact synonym "Arginase deficiency"
 
 
 @pytest.fixture(scope="module")
 def builder(config_dir: Path) -> RecordBuilder:
     return RecordBuilder(
-        rule=ScoreRule.from_yaml(config_dir / "rules" / "inclusion-score.yaml"),
-        registry=Registry.from_dir(config_dir),
-        mondo=MondoRelease.from_obo(Path(__file__).parent / "fixtures" / "mondo_subset.obo"),
-        as_of=AS_OF,
+        mondo=MondoRelease.from_obo(Path(__file__).parent / "fixtures" / "mondo_subset.obo")
     )
 
 
@@ -42,13 +37,28 @@ def test_record_adds_the_computed_slots(
     record = builder.build(raw)
     assert record is not None
     assert record["id"] == PACKET
-    assert record["has_evidence_lines"] == raw["has_evidence_lines"]
+    assert record["statement"] == raw["statement"]  # the packet itself, unchanged
+    assert record["reference_snapshot"] == raw["reference_snapshot"]
+    assert (record["subject_label"], record["object_label"]) == (
+        "arginase deficiency",
+        "hyperargininemia",
+    )
     assert record["mondo_membership"] == "IN_MONDO"
     assert record["mondo_release"] == "releases/2026-10-06"
     assert record["claim_type"] == "C003"
-    assert record["sources"] == ["doid", "ordo"]
+    assert record["sources"] == ["infores:omim", "infores:orphanet"]
     assert record["review_status"] == "unreviewed"
     assert record["record_version"] == packet_version(raw)
+
+
+def test_ids_the_evidence_points_to_are_labelled(
+    builder: RecordBuilder, raw_by_id: dict[str, dict[str, Any]]
+) -> None:
+    """A subclass parent by its Mondo label; a mapped record by the label the packet carries."""
+    parent = builder.build(raw_by_id["mondoai:pkt/ae70157c0333"])
+    assert parent is not None and parent["object_label"] == "urea cycle disorder"
+    mapping = builder.build(raw_by_id["mondoai:pkt/fcd40e98174f"])
+    assert mapping is not None and mapping["object_label"] == "Argininemia"
 
 
 def test_inclusion_score_uses_schema_slot_names(
@@ -57,20 +67,22 @@ def test_inclusion_score_uses_schema_slot_names(
     record = builder.build(raw_by_id[PACKET])
     assert record is not None
     score = record["inclusion_score"]
-    assert score["value"] == pytest.approx(math.tanh(4 * (0.68 + 0.72) / 2))
-    assert score["rule_version"] == "0.1.0-uncalibrated"
-    assert (score["claim_prior"], score["scaling"]) == (0.0, 4.0)
-    assert score["log_odds"] == pytest.approx(5.6)
-    doid, ordo = score["components"]
-    assert doid["source"] == "doid" and doid["strength"] == 0.8 and doid["source_prior"] == 0.85
-    assert doid["confidence_basis"] == "PRIOR" and doid["counted"] is True
-    assert ordo["weight"] == pytest.approx(0.72)
+    assert score["value"] == 0.9309  # as the packet states it
+    assert (score["rule_id"], score["rule_version"]) == ("mondoai:rule/synonym-v1.0", "1.0")
+    assert (score["claim_prior"], score["scaling"]) == (0.0, 2.0)
+    assert math.tanh(score["log_odds"] / 2) == pytest.approx(0.9309, abs=5e-4)
+    omim, orphanet = score["components"]
+    assert omim["source"] == "infores:omim" and omim["source_prior"] == 0.9
+    assert omim["confidence_basis"] == "PRIOR" and omim["counted"] is True
+    assert orphanet["cluster"] == "infores:orphanet"
+    assert orphanet["weight"] == pytest.approx(orphanet["strength"] * orphanet["source_prior"])
 
 
 def test_candidates_are_statements_mondo_does_not_have(
     builder: RecordBuilder, raw_packets: list[dict[str, Any]]
 ) -> None:
     candidate = next(p for p in raw_packets if p["statement"]["object"] == "Arginase 1 deficiency")
+    # Orphanet's "Arginase 1 deficiency" is not among arginase deficiency's synonyms.
     record = builder.build(candidate)
     assert record is not None and record["mondo_membership"] == "CANDIDATE"
 
@@ -82,7 +94,7 @@ def test_review_status_comes_from_the_decisions(
     signed = {
         "outcome": "accepted",
         "packet_version": packet_version(raw),
-        "score": {"rule_version": "0.1.0-uncalibrated"},
+        "score": {"rule_version": "1.0"},
     }
     record = builder.build(raw, decisions=[signed])
     assert record is not None and record["review_status"] == "accepted"
@@ -141,6 +153,8 @@ def test_unscored_claim_types_have_no_value(
 ) -> None:
     raw = copy.deepcopy(raw_by_id[PACKET])
     raw["statement"]["predicate"]["code"] = "RO:0004003"
+    raw["statement"]["type"] = "SomeOtherStatement"  # no aggregation rule for it
+    raw["statement"].pop("score")
     record = builder.build(raw)
     assert record is not None
     assert "value" not in record["inclusion_score"]
@@ -186,12 +200,12 @@ def test_the_score_says_in_plain_words_what_the_evidence_amounts_to(
     record = builder.build(raw_by_id[PACKET])
     assert record is not None
     assert record["inclusion_score"]["summary"] == (
-        "Supported by 2 independent sources (Disease Ontology and Orphanet (ORDO)). "
-        "Score 0.99, strong support. Rule not yet calibrated."
+        "Supported by 2 independent sources (OMIM and Orphanet Rare Disease Ontology). "
+        "Score 0.93, strong support."
     )
 
 
-def test_the_verdict_counts_dependent_sources_once(builder: RecordBuilder) -> None:
+def test_the_verdict_counts_dependent_sources_once() -> None:
     from mondo_evidence_browser.records import verdict
 
     class Line:
@@ -206,12 +220,13 @@ def test_the_verdict_counts_dependent_sources_once(builder: RecordBuilder) -> No
     class Result:
         value, band, rule_version = 0.5, "moderate support", "1.0.0"
         lines = [
-            Line("omim", "omim", 1, True),
-            Line("doid", "omim", 1, False),  # derives from OMIM: same cluster
+            Line("infores:omim", "omim", 1, True),
+            Line("infores:doid", "omim", 1, False),  # derives from OMIM: same cluster
             Line("wikipedia", "wikipedia", -1, True),
         ]
 
-    assert verdict(Result(), builder.registry) == (
+    names = {"infores:omim": "OMIM", "wikipedia": "Wikipedia"}
+    assert verdict(Result(), names) == (
         "Supported by 1 independent source (OMIM); disputed by 1 (Wikipedia). "
         "Score 0.50, moderate support."
     )
@@ -220,5 +235,5 @@ def test_the_verdict_counts_dependent_sources_once(builder: RecordBuilder) -> No
 def test_claim_types_have_readable_labels() -> None:
     from mondo_evidence_browser.viewspec import build_view_spec
 
-    titles = {e["value"]: e["title"] for e in build_view_spec()["enums"]["ClaimType"]}
+    titles = {e["value"]: e["title"] for e in build_view_spec()["enums"]["MondoClaimType"]}
     assert titles["C003"] == "Synonym"

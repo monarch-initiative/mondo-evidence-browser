@@ -142,7 +142,7 @@ def static_site(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Site]:
 def big_site(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Site]:
     """~7K records (a 10 MB index), to check that reads stay lazy.
 
-    Test-only data: the 23 real fixture packets replicated under distinct ids.
+    Test-only data: the 24 real fixture packets replicated under distinct ids.
     """
     root = tmp_path_factory.mktemp("big")
     store = root / "store"
@@ -170,10 +170,23 @@ def long_word_site(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Site]:
     with open(store / "packets_000.jsonl", "w") as f:
         for line in (FIXTURES / "packets_000.jsonl").open():
             p = json.loads(line)
-            for field in ("object", "object_label", "subject_label"):
-                if p["statement"].get(field):
-                    p["statement"][field] = f"{p['statement'][field]} {LONG_WORD}"
+            # A synonym's text is its Value; the term labels come from Mondo, unchanged.
+            if p["statement"]["type"] == "SynonymStatement":
+                p["statement"]["object"] = f"{p['statement']['object']} {LONG_WORD}"
             f.write(json.dumps(p) + "\n")
+    yield from _serve(root, store_dir=store)
+
+
+@pytest.fixture(scope="module")
+def checked_only_site(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Site]:
+    """The fixture packets without the mappings, so the Not checked tab has no records."""
+    root = tmp_path_factory.mktemp("checked")
+    store = root / "store"
+    store.mkdir()
+    with open(store / "packets_000.jsonl", "w") as f:
+        for line in (FIXTURES / "packets_000.jsonl").open():
+            if json.loads(line)["statement"]["type"] != "MappingStatement":
+                f.write(line)
     yield from _serve(root, store_dir=store)
 
 
