@@ -34,6 +34,10 @@ concurrency:
 env:
   PACKETS_REPOSITORY: semanticly-ai/mondo-ai
   PACKETS_PATH: packet_store_merged
+  # Pinned to the last packet store before mondo-ai's SIEVE profile port (its PR #6),
+  # whose store (gzipped, new packet shape and ids) the browser cannot read yet. Unpin
+  # once the browser reads it.
+  PACKETS_REF: 20640007738130080250f0b5c36fdd2fd4285d96
 
 jobs:
   build:
@@ -46,6 +50,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: ${{ env.PACKETS_REPOSITORY }}
+          ref: ${{ env.PACKETS_REF }}
           path: packets
           sparse-checkout: ${{ env.PACKETS_PATH }}
           persist-credentials: false
