@@ -171,6 +171,19 @@ class DecisionStore(Protocol):
         ...
 
 
+def record_history(
+    log: DecisionStore, record: Mapping[str, Any], fresh: bool = False
+) -> list[dict[str, Any]]:
+    """A record's decisions, oldest first, including those under its earlier ids.
+
+    Record ids change with the packet format; ``previous_ids`` (set by the build) are the
+    ids the same statement had before, and their sign-offs belong to this record.
+    """
+    ids = [str(record["id"]), *(record.get("previous_ids") or [])]
+    found = [d for record_id in ids for d in log.for_record(record_id, fresh=fresh)]
+    return sorted(found, key=lambda d: d["decided_at"])
+
+
 UNREGISTERED = "unregistered (open sign-off)"
 """The role recorded for someone outside the curator registry, under open sign-off."""
 
@@ -239,7 +252,7 @@ def sign_off(
     problem = check_form(form, values)
     if problem:
         return Refusal(422, problem)
-    history = log.for_record(record_id, fresh=True)
+    history = record_history(log, record, fresh=True)
     if history and history[-1]["decision_id"] != seen_decision:
         latest = history[-1]
         who = (latest.get("curator") or {}).get("name") or (latest.get("curator") or {}).get(

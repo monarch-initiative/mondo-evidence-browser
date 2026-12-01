@@ -187,6 +187,15 @@ classes:
           browser_sortable: true
           browser_format: badge
           browser_status: true
+      previous_ids:
+        title: Earlier record ids
+        multivalued: true
+        description: >-
+          Ids this statement's record had in an older packet format. Sign-offs given
+          under them carry over, and links to them open this record.
+        annotations:
+          browser_collapsed: Record details
+          browser_role: previous_ids
       record_version:
         title: Record version
         required: true

@@ -325,3 +325,42 @@ def test_a_link_template_without_the_id_stops_the_build(tmp_path: Path) -> None:
     links.write_text(links.read_text().replace("?id=DOID:{id}", "?id=DOID"))
     with pytest.raises(BuildError, match="DOID"):
         build(config(tmp_path, config_dir=config_dir))
+
+
+OLD_ID = "pkt_9c18e79339f2"  # a record id from before mondo-ai's SIEVE profile
+
+
+def _old_decision(
+    decision_id: str, packet_id: str, obj: str, outcome: str = "accepted"
+) -> dict[str, Any]:
+    """A decision as the browser stored it on a packet from before the SIEVE profile."""
+    return {
+        "decision_id": decision_id,
+        "packet_id": packet_id,
+        "packet_version": "v_8bf2631ae315161b",
+        "score": {"rule_version": "0.1.0-uncalibrated"},
+        "outcome": outcome,
+        "decided_at": "2026-10-21T15:28:12+00:00",
+        "curator": {"orcid": "ORCID:0009-0001-1754-9409", "name": "Sandbox test curator"},
+        "statement": {
+            "subject": "MONDO:0008814",
+            "predicate": "oio:hasExactSynonym",
+            "object": obj,
+        },
+    }
+
+
+def test_sign_offs_on_earlier_record_ids_carry_over_by_statement(tmp_path: Path) -> None:
+    """Record ids changed with the SIEVE profile; a sign-off follows its statement."""
+    log = DecisionLog(tmp_path / "decisions.jsonl")
+    # Older packets kept the source's capitals; synonyms compare as Mondo compares them.
+    log.append(_old_decision("dec_old", OLD_ID, "Hyperargininemia"))
+    log.append(_old_decision("dec_gone", "pkt_000000000000", "Arginase deficiency"))
+    report = build(config(tmp_path))
+    record = EvidenceIndex(tmp_path / "var" / "evidence.db").get(PACKET)
+    assert record is not None
+    assert record["previous_ids"] == [OLD_ID]
+    # Kept, but given on the old packet: "signed off on an older version".
+    assert record["review_status"] == "stale"
+    # A statement the new store no longer has keeps its decision, attached to nothing.
+    assert report.unmatched_decisions == 1

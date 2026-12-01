@@ -278,3 +278,19 @@ def test_records_can_be_looked_up_by_their_mondo_term(
         row[3] for row in conn.execute(f"EXPLAIN QUERY PLAN {page_query}", (term, "IN_MONDO"))
     )
     assert meta["term_index"] in plan and "TEMP B-TREE" not in plan
+
+
+def test_earlier_record_ids_resolve_to_the_record(
+    tmp_path: Path, spec: dict[str, Any], records: list[dict[str, Any]]
+) -> None:
+    """A link to an id from an older packet format finds the record that has it now."""
+    renamed = [
+        {**r, "previous_ids": ["pkt_9c18e79339f2"]} if r["id"] == PACKET else r for r in records
+    ]
+    path = tmp_path / "evidence.db"
+    build_index(path, renamed, spec, {})
+    meta = EvidenceIndex(path).meta()
+    assert meta["alias_table"] == "aliases"
+    conn = sqlite3.connect(path)
+    query = f"SELECT key FROM {meta['alias_table']} WHERE alias = ?"
+    assert conn.execute(query, ("pkt_9c18e79339f2",)).fetchall() == [(PACKET,)]

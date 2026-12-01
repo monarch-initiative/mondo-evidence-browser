@@ -68,3 +68,11 @@ export async function getRecord(db, key) {
   );
   return rows.length ? inflateJSON(rows[0].json) : null;
 }
+
+// The record that has an earlier record id's statement now (records renamed when the
+// packet format changed), or null. Needs the index's alias table (meta.alias_table).
+export async function currentKey(db, meta, alias) {
+  if (!meta.alias_table) return null;
+  const rows = await db.query(`SELECT key FROM ${ident(meta.alias_table)} WHERE alias = ?`, [alias]);
+  return rows.length ? rows[0].key : null;
+}

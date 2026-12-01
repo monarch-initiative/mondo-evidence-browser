@@ -209,11 +209,16 @@ class RecordBuilder:
     mondo: MondoRelease
 
     def build(
-        self, raw: Mapping[str, Any], decisions: Iterable[Mapping[str, Any]] = ()
+        self,
+        raw: Mapping[str, Any],
+        decisions: Iterable[Mapping[str, Any]] = (),
+        previous_ids: Iterable[str] = (),
     ) -> dict[str, Any] | None:
         """The BrowserRecord for a packet, or None if no adapter recognises it.
 
-        ``decisions`` are the packet's sign-offs, oldest first. Raises
+        ``decisions`` are the packet's sign-offs, oldest first, including those given
+        under ``previous_ids``: ids the same statement had before (in an older packet
+        format), whose sign-offs carry over. Raises
         :class:`~mondo_evidence_browser.score.ScoreMismatch` for a packet whose stored
         score its own evidence does not give.
         """
@@ -238,5 +243,6 @@ class RecordBuilder:
                 "inclusion_score": inclusion_score(result, verdict(result, resource_names(raw))),
                 "review_status": review_status(decisions, version, result.rule_version),
                 "record_version": version,
+                "previous_ids": sorted(previous_ids) or None,
             }
         )

@@ -47,6 +47,7 @@ def lookup_entry(record: Mapping[str, Any]) -> dict[str, Any]:
     statement = record.get("statement") or {}
     return {
         "id": record.get("id"),
+        **({"previous_ids": record["previous_ids"]} if record.get("previous_ids") else {}),
         "record_version": record["record_version"],
         "inclusion_score": {k: score[k] for k in SCORE_FIELDS if k in score},
         "statement": {

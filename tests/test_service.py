@@ -23,6 +23,11 @@ PACKET = "mondoai:pkt/7e6679db8d3d"
 
 @pytest.fixture
 def settings(tmp_path: Path) -> ServiceSettings:
+    return _settings(tmp_path)
+
+
+def _settings(tmp_path: Path) -> ServiceSettings:
+    """Build the fixture site (with any decisions already in the log) and serve it."""
     build(
         BuildConfig(
             store_dir=FIXTURES,
@@ -199,6 +204,34 @@ def test_record_ids_with_slashes_work_plain_or_encoded(client: TestClient) -> No
         headers={"Authorization": f"Bearer {id_token()}"},
     )
     assert response.status_code == 201, response.text
+
+
+def test_a_sign_off_on_an_earlier_record_id_stays_with_its_statement(tmp_path: Path) -> None:
+    """After record ids changed (SIEVE profile), a record's history includes its sign-offs
+    under the old id, and a curator's new review replaces their old one."""
+    from mondo_evidence_browser.decisions import DecisionLog
+    from tests.test_build import OLD_ID, _old_decision
+
+    old = {
+        **_old_decision("dec_old", OLD_ID, "hyperargininemia"),
+        "curator": {"orcid": f"ORCID:{CARBERRY}", "name": "Josiah Carberry"},
+    }
+    DecisionLog(tmp_path / "decisions.jsonl").append(old)
+    settings = _settings(tmp_path)
+    client = TestClient(create_service(settings, orcid_transport=jwks_endpoint()))
+    history = client.get(f"/api/records/{PACKET}/decisions").json()
+    assert [d["decision_id"] for d in history["decisions"]] == ["dec_old"]
+    assert history["status"] == "stale"
+    assert history["current_reviews"] == [{"decision_id": "dec_old", "out_of_date": True}]
+    body = {**_body(client), "seen_decision": "dec_old"}
+    decision = _post(client, body).json()["decision"]
+    assert decision["replaces"] == "dec_old"
+    history = client.get(f"/api/records/{PACKET}/decisions").json()
+    assert [d["decision_id"] for d in history["decisions"]] == ["dec_old", decision["decision_id"]]
+    assert history["status"] == "accepted"
+    # Without having seen the old decision, a sign-off is refused as usual.
+    late = _post(client, {**_body(client), "seen_decision": None})
+    assert late.status_code == 409
 
 
 def test_unknown_record(client: TestClient) -> None:

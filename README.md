@@ -99,8 +99,17 @@ ruff. `just test-unit` and `just test-browser` run each half on its own.
 
 A sign-off is a new, append-only record pointing at (record ID, record version). It
 never edits the evidence record: evidence lines are immutable (D-052), and a later
-change to the record shows as "signed off on an older version". There were three
-ways to get sign-offs back to a source of record:
+change to the record shows as "signed off on an older version".
+
+Record ids can change when the packet format does (mondo-ai's SIEVE profile changed
+every id). A sign-off also records its statement (subject, predicate, object), so the
+build attaches sign-offs on an old id to the record that has the same statement now:
+they stay in its review history, count as "signed off on an older version", and a
+curator's new review replaces their old one. The record lists its earlier ids, and a
+link to one opens the record. Sign-offs whose statement no packet has any more stay in
+the decisions repository; the build counts them.
+
+There were three ways to get sign-offs back to a source of record:
 
 | | How | Signers need | Trade-off |
 |---|---|---|---|
@@ -215,7 +224,7 @@ wrong data.
 | The D-063 formula itself | [`score.py`](src/mondo_evidence_browser/score.py) | `tests/test_score.py`, including the requirements' worked examples |
 | Where an id links to (OLS, a source's own site) | [`config/links.yaml`](config/links.yaml): a URL template per prefix; others go through bioregistry.io | A template without `{id}` fails the build |
 | Which claim types are checked against Mondo | `CHECKED_PREDICATES` and `contains` in [`mondo.py`](src/mondo_evidence_browser/mondo.py) | Unsupported claim types show as "Not checked" |
-| Record ids | upstream (mondo-ai) | Two statements with one id, or one packet twice, fail the build |
+| Record ids | upstream (mondo-ai) | Two statements with one id, or one packet twice, fail the build; sign-offs and links follow a statement to its new id |
 | Where the data is hosted | `--data-url` / `--data-dir` (or `MEB_DATA_URL`) | A browser test reads the data from another origin |
 | How the browser reads the data | [`db.js`](src/mondo_evidence_browser/frontend/assets/db.js) only | The browser smoke tests |
 | The index layout (columns, ranks, indexes) | [`index.py`](src/mondo_evidence_browser/index.py), derived from the spec | It writes its naming into the index metadata, which the front end reads |

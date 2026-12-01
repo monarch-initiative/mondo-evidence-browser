@@ -84,6 +84,11 @@ def build(
     )
     for example in report.skipped_examples:
         typer.echo(f"  skipped: {example}")
+    if report.unmatched_decisions:
+        typer.echo(
+            f"{report.unmatched_decisions:,} sign-offs are on statements no packet has any "
+            "more; they stay in the decisions store, attached to no record."
+        )
 
 
 @app.command()
