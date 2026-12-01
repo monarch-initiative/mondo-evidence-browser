@@ -321,7 +321,8 @@ button.expand[aria-expanded="true"] .chevron { transform: rotate(90deg); }
 /* Detail tables fit their container: when it is narrow, each row becomes a list of label-value pairs. */
 .detail-wrap { container-type: inline-size; }
 .detail-table { table-layout: auto; width: 100%; font-size: 0.85rem; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-sm); border-collapse: separate; border-spacing: 0; overflow: hidden; }
-.detail-table td, .detail-table th { padding: 6px 8px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); overflow-wrap: break-word; }
+/* anywhere, not break-word: a long id (mondoai:el/…) may wrap, so it never forces the table wider. */
+.detail-table td, .detail-table th { padding: 6px 8px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 .detail-table tr:last-child td { border-bottom: 0; }
 /* Keep symbols as written: "(d)", "(L0)" mean different things in capitals. */
 .detail-table th { background: var(--panel-2); color: var(--muted); font-weight: 600; font-size: 0.78rem; }

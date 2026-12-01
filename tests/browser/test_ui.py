@@ -190,8 +190,13 @@ def test_technical_fields_stay_out_of_the_main_view(page: Page, site: Site) -> N
 
 
 def test_the_score_maths_is_a_collapsed_table(page: Page, site: Site) -> None:
+    from tests.browser.test_layout import WIDE_FONT
+
     page.set_viewport_size({"width": 1440, "height": 900})
     page.goto(f"{site.url}/record.html?id={PACKET}")
+    # A wide font, as on CI's Linux runners: long line ids must not push the table into
+    # its stacked (phone) layout.
+    page.add_style_tag(content=WIDE_FONT)
     maths = page.locator("#record details", has_text="How the score was computed")
     expect(maths).not_to_have_attribute("open", "")
     maths.locator("summary").click()
