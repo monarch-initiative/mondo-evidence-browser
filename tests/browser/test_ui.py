@@ -605,6 +605,29 @@ def test_a_replaced_review_stays_in_the_history_marked_as_replaced(page: Page, s
     expect(page.locator('dd[data-column="review_status"]')).to_contain_text("Rejected")
 
 
+def test_reviews_made_before_one_review_per_person_are_marked_replaced_too(
+    page: Page, site: Site
+) -> None:
+    """Decisions from before #16 name no earlier review, but only the latest counts."""
+    key = _unreviewed_key(page, site, skip={PACKET})
+    first = _sign_via_api(site, key, "accepted")
+    _sign_via_api(site, key, "rejected")
+    log = site.root / "decisions.jsonl"
+    old_style = [json.loads(line) for line in log.read_text().splitlines()]
+    for decision in old_style:
+        decision.pop("replaces", None)
+    log.write_text("".join(json.dumps(d) + "\n" for d in old_style))
+    page.goto(f"{site.url}/record.html?id={key}")
+    entries = page.locator("#history li.decision")
+    expect(entries).to_have_count(2)  # newest first
+    expect(entries.nth(0)).not_to_have_class(re.compile("replaced"))
+    expect(entries.nth(1)).to_have_class(re.compile("replaced"))
+    expect(entries.nth(1)).to_contain_text("Replaced by a later review")
+    expect(entries.nth(1).locator(".decision-title")).to_contain_text(
+        str(first["curator"]["name"])  # type: ignore[index]
+    )
+
+
 def test_the_record_page_sums_up_each_curators_current_review(page: Page, site: Site) -> None:
     """With several reviewers, who currently says what, above the full history."""
     key = _unreviewed_key(page, site, skip={PACKET})
