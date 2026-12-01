@@ -211,6 +211,7 @@ wrong data.
 | Score numbers: strengths, priors, k, floor | [`config/rules/inclusion-score.yaml`](config/rules/inclusion-score.yaml), with a new `version` | Scores and sign-offs record the version; older sign-offs become "signed off on an older version" |
 | Source quality, dependence, agent trust, who may sign off | [`config/resources.yaml`](config/resources.yaml), [`config/agents.yaml`](config/agents.yaml) | Levels are dated, so re-rating does not rewrite past scores |
 | The D-063 formula itself | [`score.py`](src/mondo_evidence_browser/score.py) | `tests/test_score.py`, including the requirements' worked examples |
+| Where an id links to (OLS, a source's own site) | [`config/links.yaml`](config/links.yaml): a URL template per prefix; others go through bioregistry.io | A template without `{id}` fails the build |
 | Which claim types are checked against Mondo | `CHECKED_PREDICATES` and `contains` in [`mondo.py`](src/mondo_evidence_browser/mondo.py) | Unsupported claim types show as "Not checked" |
 | Record ids | upstream (mondo-ai) | Two statements with one id, or one packet twice, fail the build |
 | Where the data is hosted | `--data-url` / `--data-dir` (or `MEB_DATA_URL`) | A browser test reads the data from another origin |

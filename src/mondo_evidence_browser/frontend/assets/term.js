@@ -76,7 +76,7 @@ async function main() {
     status.remove();
     const total = found.reduce((sum, f) => sum + f.count, 0);
     const label = labelColumn ? found.flatMap((f) => f.rows).find((r) => r[labelColumn.name])?.[labelColumn.name] : null;
-    const url = curieUrl(id);
+    const url = curieUrl(spec, id);
     const idPart = url ? el("a", { href: url, rel: "noopener", target: "_blank", class: "term-id" }, id) : el("span", { class: "term-id" }, id);
     document.title = label ? `${label} (${id})` : id || "Mondo term";
     const crumbs = el("p", { class: "crumbs" }, el("a", { href: "index.html" }, "Records"), " › ", el("code", {}, id || "—"));

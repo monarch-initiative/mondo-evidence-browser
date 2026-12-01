@@ -19,6 +19,7 @@ from typing import Any
 from mondo_evidence_browser.decision_store import DirectoryDecisionStore
 from mondo_evidence_browser.decisions import DecisionLog
 from mondo_evidence_browser.index import EvidenceIndex, build_index
+from mondo_evidence_browser.links import LinksError, load_links
 from mondo_evidence_browser.lookup import LookupWriter
 from mondo_evidence_browser.mondo import MondoRelease
 from mondo_evidence_browser.records import RecordBuilder
@@ -204,6 +205,10 @@ def build(cfg: BuildConfig) -> BuildReport:
     if cfg.data_url and cfg.data_dir is None:
         raise BuildError("data_url is set, so give data_dir: where to write the data files")
     spec = build_view_spec(cfg.schema_path)
+    try:  # checked first, so a bad template fails the build before the long part
+        links = load_links(cfg.config_dir / "links.yaml")
+    except LinksError as error:
+        raise BuildError(f"config/links.yaml: {error}") from error
     rule = ScoreRule.from_yaml(cfg.config_dir / "rules" / "inclusion-score.yaml")
     mondo = MondoRelease.from_obo(cfg.mondo_obo)
     builder = RecordBuilder(rule, Registry.from_dir(cfg.config_dir), mondo, cfg.as_of)
@@ -304,6 +309,8 @@ def build(cfg: BuildConfig) -> BuildReport:
     spec["labels"] = {"resources": {r.id: r.name for r in builder.registry.resources.values()}}
     # The score rule's bands (D-047), strongest first, for the score gauge.
     spec["score_bands"] = [{"min": low, "label": label} for low, label in rule.bands]
+    # Where ids link to, by prefix (#38).
+    spec["links"] = links
     (cfg.site_dir / "view-spec.json").write_text(json.dumps(spec, indent=1) + "\n")
 
     report.tab_counts = EvidenceIndex(cfg.index_path).meta()["tab_counts"]

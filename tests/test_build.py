@@ -55,6 +55,7 @@ def test_build_writes_a_complete_static_site(tmp_path: Path) -> None:
     published = json.loads((site / "view-spec.json").read_text())
     published.pop("labels")  # added by the build from the registries
     published.pop("score_bands")  # added by the build from the score rule
+    published.pop("links")  # added by the build from config/links.yaml
     assert published == build_view_spec()
 
 
@@ -266,3 +267,26 @@ def test_the_site_spec_carries_the_score_bands(tmp_path: Path) -> None:
         {"min": -0.8, "label": "moderate dispute"},
         {"min": -1.0, "label": "strong dispute"},
     ]
+
+
+def test_the_site_spec_carries_where_ids_link_to(tmp_path: Path) -> None:
+    """Ids link straight to their source (#38), from config/links.yaml."""
+    build(config(tmp_path))
+    spec = json.loads((tmp_path / "site" / "view-spec.json").read_text())
+    links = spec["links"]
+    assert links["prefixes"]["DOID"] == "https://disease-ontology.org/?id=DOID:{id}"
+    assert links["prefixes"]["MONDO"].startswith("https://www.ebi.ac.uk/ols4/ontologies/mondo/")
+    assert links["default"] == "https://bioregistry.io/{prefix}:{id}"
+
+
+def test_a_link_template_without_the_id_stops_the_build(tmp_path: Path) -> None:
+    import shutil
+
+    from mondo_evidence_browser.build import BuildError
+
+    config_dir = tmp_path / "config"
+    shutil.copytree(CONFIG, config_dir)
+    links = config_dir / "links.yaml"
+    links.write_text(links.read_text().replace("?id=DOID:{id}", "?id=DOID"))
+    with pytest.raises(BuildError, match="DOID"):
+        build(config(tmp_path, config_dir=config_dir))
