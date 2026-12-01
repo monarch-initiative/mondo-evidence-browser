@@ -85,7 +85,11 @@ def test_the_term_page_links_out_to_the_term(page: Page, site: Site) -> None:
     _open_term(page, site, term)
     out = page.locator("main h1 a")
     expect(out).to_have_text(term)
-    expect(out).to_have_attribute("href", f"https://bioregistry.io/{term}")
+    expect(out).to_have_attribute(
+        "href",
+        "https://www.ebi.ac.uk/ols4/ontologies/mondo/classes/"
+        f"http%253A%252F%252Fpurl.obolibrary.org%252Fobo%252FMONDO_{term.split(':')[1]}",
+    )
 
 
 def test_a_term_without_records(page: Page, site: Site) -> None:

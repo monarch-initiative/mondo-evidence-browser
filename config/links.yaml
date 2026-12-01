@@ -1,0 +1,15 @@
+# Where an id links to, by its prefix (#38): straight to the source's own page, not
+# through bioregistry.io, whose redirects added up to a second to every link. Any
+# prefix not listed here still links through bioregistry.io (`default`).
+#
+# {id} is the part after the colon, {prefix} the part before it. Prefixes match
+# without regard to case (Orphanet, ORPHANET).
+
+default: "https://bioregistry.io/{prefix}:{id}"
+
+prefixes:
+  MONDO: "https://www.ebi.ac.uk/ols4/ontologies/mondo/classes/http%253A%252F%252Fpurl.obolibrary.org%252Fobo%252FMONDO_{id}"
+  DOID: "https://disease-ontology.org/?id=DOID:{id}"
+  Orphanet: "https://www.orpha.net/ORDO/Orphanet_{id}"
+  OMIM: "https://omim.org/entry/{id}"
+  ORCID: "https://orcid.org/{id}"

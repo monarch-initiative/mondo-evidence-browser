@@ -60,12 +60,18 @@ function isTermPath(spec, path) {
   return Boolean(term) && term.length === path.length && term.every((step, i) => step === path[i]);
 }
 
-export function curieUrl(value) {
+// Where an id links to (#38): its prefix's template from config/links.yaml (in the spec
+// as `links`), which goes straight to the source; any other prefix goes through the
+// default (bioregistry.io). Plain URLs link to themselves.
+export function curieUrl(spec, value) {
   if (typeof value !== "string") return null;
   if (/^https?:\/\//.test(value)) return value;
-  if (value.startsWith("ORCID:")) return "https://orcid.org/" + value.slice(6);
-  if (/^[A-Za-z][\w.-]*:[^\s/]+$/.test(value)) return "https://bioregistry.io/" + value;
-  return null;
+  const match = /^([A-Za-z][\w.-]*):([^\s/]+)$/.exec(value);
+  if (!match || !spec.links) return null;
+  const [, prefix, id] = match;
+  const key = Object.keys(spec.links.prefixes).find((p) => p.toLowerCase() === prefix.toLowerCase());
+  const template = key ? spec.links.prefixes[key] : spec.links.default;
+  return template.replaceAll("{prefix}", prefix).replaceAll("{id}", id);
 }
 
 export function formatNumber(value, format) {
@@ -111,7 +117,7 @@ export function renderScalar(spec, kind, value, { format = null, enumName = null
     return document.createTextNode(formatNumber(value, format));
   }
   // CURIE-typed values and plain URLs become links.
-  const url = curieUrl(value);
+  const url = curieUrl(spec, value);
   const linkable = kind === "curie" || format === "curie" || /^https?:\/\//.test(String(value));
   if (url && linkable) return el("a", { href: url, rel: "noopener", target: "_blank" }, value);
   return document.createTextNode(String(value));

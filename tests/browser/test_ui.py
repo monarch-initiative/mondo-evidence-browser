@@ -154,7 +154,8 @@ def test_record_page_reads_as_an_account_of_the_evidence(page: Page, site: Site)
     doid = cards.filter(has_text="Disease Ontology")
     expect(doid).to_contain_text("arginase deficiency")  # the Mondo side
     expect(doid.get_by_role("link", name="DOID:9278")).to_have_attribute(
-        "href", "https://bioregistry.io/DOID:9278"
+        "href",
+        "https://disease-ontology.org/?id=DOID:9278",  # straight to the source (#38)
     )
     expect(doid).to_contain_text("hyperargininemia")  # the source's own label
     expect(doid).to_contain_text("mondo.sssom.tsv")  # where the mapping comes from
@@ -796,6 +797,38 @@ def test_the_strip_says_what_was_decided_before(page: Page, site: Site) -> None:
     expect(page.locator(f"tr.quick[data-key='{key}']")).to_contain_text(
         "Latest: Defer by Josiah Carberry"
     )
+
+
+LINK = """async (value) => {
+  const base = document.querySelector('script[type=module]').src.replace(/[^/]+$/, '');
+  const m = await import(base + 'render.js');
+  const spec = await (await fetch('view-spec.json')).json();
+  return m.curieUrl(spec, value);
+}"""
+
+
+@pytest.mark.parametrize(
+    ("value", "url"),
+    [
+        (
+            "MONDO:0008814",
+            "https://www.ebi.ac.uk/ols4/ontologies/mondo/classes/"
+            "http%253A%252F%252Fpurl.obolibrary.org%252Fobo%252FMONDO_0008814",
+        ),
+        ("DOID:9278", "https://disease-ontology.org/?id=DOID:9278"),
+        ("Orphanet:90", "https://www.orpha.net/ORDO/Orphanet_90"),
+        ("OMIM:207800", "https://omim.org/entry/207800"),
+        ("ORCID:0000-0002-1825-0097", "https://orcid.org/0000-0002-1825-0097"),
+        ("ICD10CM:E72.21", "https://bioregistry.io/ICD10CM:E72.21"),  # not listed
+        ("https://example.org/x", "https://example.org/x"),
+        ("not an id", None),
+    ],
+)
+def test_ids_link_straight_to_their_source(page: Page, site: Site, value: str, url: str) -> None:
+    """#38: no detour through bioregistry.io for the sources config/links.yaml lists."""
+    page.goto(f"{site.url}/record.html?id={PACKET}")
+    expect(page.locator("#record h1")).to_be_visible()
+    assert page.evaluate(LINK, value) == url
 
 
 # Draws a score with the site's own modules, outside any record: for the cases the
