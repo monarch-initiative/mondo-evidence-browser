@@ -1,6 +1,7 @@
 """The build: packets + Mondo release + decision log -> index + static site."""
 
 import json
+import re
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -46,12 +47,13 @@ def test_build_writes_a_complete_static_site(tmp_path: Path) -> None:
         "vendor/sql.js-httpvfs/sqlite.worker.js",
         "vendor/sql.js-httpvfs/sql-wasm.wasm",
         "vendor/sql.js-httpvfs/LICENSE",
-        "data/evidence.db",
         "view-spec.json",
         "config.json",
         ".nojekyll",
     ]:
         assert (site / name).is_file(), name
+    db_url = json.loads((site / "config.json").read_text())["db"]["url"]
+    assert (site / db_url).is_file()
     published = json.loads((site / "view-spec.json").read_text())
     published.pop("labels")  # added by the build from the registries
     published.pop("score_bands")  # added by the build from the score rule
@@ -76,11 +78,9 @@ def test_assets_are_versioned_by_content(tmp_path: Path) -> None:
 def test_site_config_for_a_small_database(tmp_path: Path) -> None:
     build(config(tmp_path))
     site_config = json.loads((tmp_path / "site" / "config.json").read_text())
-    assert site_config["db"] == {
-        "serverMode": "full",
-        "url": "data/evidence.db",
-        "requestChunkSize": 4096,
-    }
+    db = site_config["db"]
+    assert db["serverMode"] == "full" and db["requestChunkSize"] == 4096
+    assert re.fullmatch(r"data/evidence\.[0-9a-f]{12}\.db", db["url"])
     assert site_config["service"] is None and site_config["orcid"] is None
     assert site_config["decisions"] == {"as_of": None}
     assert site_config["schema_version"] == "0.1.0"
@@ -206,8 +206,9 @@ def test_data_can_be_hosted_somewhere_else(tmp_path: Path) -> None:
     data = tmp_path / "data-host"
     build(config(tmp_path, data_url="https://data.example.org/meb/", data_dir=data))
     site_config = json.loads((tmp_path / "site" / "config.json").read_text())
-    assert site_config["db"]["url"] == "https://data.example.org/meb/evidence.db"
-    assert (data / "evidence.db").is_file()
+    url = site_config["db"]["url"]
+    assert url.startswith("https://data.example.org/meb/evidence.")
+    assert (data / url.rsplit("/", 1)[1]).is_file()
     assert not (tmp_path / "site" / "data").exists()
 
 
@@ -223,10 +224,24 @@ def test_the_published_database_name_can_be_chosen(tmp_path: Path) -> None:
     build(config(tmp_path, db_file="evidence.sqlite.png"))
     site = tmp_path / "site"
     db_config = json.loads((site / "config.json").read_text())["db"]
-    assert db_config["url"] == "data/evidence.sqlite.png"
-    published = (site / "data" / "evidence.sqlite.png").read_bytes()
+    assert re.fullmatch(r"data/evidence\.[0-9a-f]{12}\.sqlite\.png", db_config["url"])
+    published = (site / db_config["url"]).read_bytes()
     assert published == (tmp_path / "var" / "evidence.db").read_bytes()
-    assert not (site / "data" / "evidence.db").exists()
+    assert [p.name for p in (site / "data").glob("evidence*")] == [db_config["url"][5:]]
+
+
+def test_each_build_names_its_database_by_content(tmp_path: Path) -> None:
+    """Browsers and the CDN cache range reads by URL: a new build must never share a URL
+    with an old one, or a reader mixes pages of both ("database disk image is malformed")."""
+
+    def url(root: Path, **overrides: Any) -> str:
+        build(config(root, db_file="evidence.sqlite.png", **overrides))
+        return str(json.loads((root / "site" / "config.json").read_text())["db"]["url"])
+
+    first = url(tmp_path / "a")
+    log = DecisionLog(tmp_path / "b" / "decisions.jsonl")  # a sign-off since: new content
+    log.append(_old_decision("dec_old", OLD_ID, "hyperargininemia"))
+    assert url(tmp_path / "b", decisions_path=tmp_path / "b" / "decisions.jsonl") != first
 
 
 def test_decisions_can_come_from_a_decisions_repo_checkout(

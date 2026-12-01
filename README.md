@@ -245,8 +245,11 @@ step-by-step setup.
 Notes:
 
 - **Data on Pages.** Without a Hugging Face dataset the index is published on Pages
-  as `evidence.sqlite.png`. Pages gzips most content types, which breaks range reads,
-  but leaves images alone. Pages allows 1 GB per site, roughly 600K records.
+  as `evidence.<content hash>.sqlite.png`. Pages gzips most content types, which
+  breaks range reads, but leaves images alone. The hash gives every build its own URL:
+  browsers and Pages' CDN cache range reads by URL for up to 10 minutes, and a reader
+  given pages of two builds under one URL gets "database disk image is malformed".
+  Pages allows 1 GB per site; the 2026-11-23 store's index is 325 MB.
 - **Data on Hugging Face.** Each build gets its own folder, so a rebuild never mixes
   two index versions in one browser session.
 - **The SQLite-over-HTTP library.** sql.js-httpvfs 0.8.12 is unmaintained, and its

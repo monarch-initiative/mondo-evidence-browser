@@ -267,9 +267,9 @@ def test_the_service_serves_the_static_site(client: TestClient) -> None:
     assert re.search(r'"assets/[0-9a-f]{12}/list\.js"', page.text)
     record_page = client.get("/record.html", params={"id": PACKET})
     assert record_page.status_code == 200
-    chunk = client.get("/data/evidence.db", headers={"Range": "bytes=0-99"})
-    assert chunk.status_code == 206 and chunk.content.startswith(b"SQLite format 3")
     config = client.get("/config.json").json()
+    chunk = client.get(f"/{config['db']['url']}", headers={"Range": "bytes=0-99"})
+    assert chunk.status_code == 206 and chunk.content.startswith(b"SQLite format 3")
     assert config["service"] == {"url": ""}
 
 
