@@ -452,7 +452,9 @@ def test_data_served_from_another_host(page: Page, external_data_site: Site) -> 
         "arginase deficiency (MONDO:0008814) has exact synonym “hyperargininemia”"
     )
     data_requests = [url for url in requests if "/evidence." in url]
-    assert any(url.endswith("evidence.sqlite.png") for url in data_requests), data_requests
+    assert any(re.search(r"/evidence\.[0-9a-f]{12}\.sqlite\.png$", url) for url in data_requests), (
+        data_requests
+    )
     assert data_requests
     assert all(not url.startswith(site.url) for url in data_requests), data_requests
 

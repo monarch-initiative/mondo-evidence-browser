@@ -195,14 +195,35 @@ def _ident(name: str) -> str:
     return '"' + name.replace('"', '""') + '"'
 
 
-def _publish_db(index_path: Path, data: Path, base_url: str, name: str) -> dict[str, Any]:
-    """Copy the index into ``data`` as ``name``, served at ``base_url``.
+def versioned_name(name: str, digest: str) -> str:
+    """A file name with a content digest before its extensions.
 
-    Returns the sql.js-httpvfs config. Only the file ``name`` in ``data`` is replaced.
+    >>> versioned_name("evidence.sqlite.png", "0123456789ab"), versioned_name("x.db", "f00")
+    ('evidence.0123456789ab.sqlite.png', 'x.f00.db')
+    """
+    stem, dot, extensions = name.partition(".")
+    return f"{stem}.{digest}{dot}{extensions}" if dot else f"{name}.{digest}"
+
+
+def _file_digest(path: Path) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()[:12]
+
+
+def _publish_db(index_path: Path, data: Path, base_url: str, name: str) -> dict[str, Any]:
+    """Copy the index into ``data`` under ``name`` with its content digest, at ``base_url``.
+
+    Browsers and CDNs cache the database's range reads by URL, so a new build must never
+    reuse an old build's URL: a reader would mix pages of both ("database disk image is
+    malformed"). Returns the sql.js-httpvfs config.
     """
     data.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(index_path, data / name)
-    return {"serverMode": "full", "url": f"{base_url}{name}", "requestChunkSize": 4096}
+    published = versioned_name(name, _file_digest(index_path))
+    shutil.copy2(index_path, data / published)
+    return {"serverMode": "full", "url": f"{base_url}{published}", "requestChunkSize": 4096}
 
 
 def build(cfg: BuildConfig) -> BuildReport:
