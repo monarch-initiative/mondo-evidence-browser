@@ -409,3 +409,26 @@ def test_a_heading_may_only_use_paths_records_have(tmp_path: Path) -> None:
 
     with pytest.raises(SpecError, match="statement.nowhere"):
         build_view_spec(_edit(_schema_copy(tmp_path), edit))
+
+
+def test_agreeing_and_disagreeing_are_expert_support(spec: dict[str, Any]) -> None:
+    """#43: which sign-off options count as evidence, and what that evidence is called."""
+    assert spec["classes"]["Decision"]["support_title"] == "Expert knowledge"
+    outcome = next(f for f in spec["form"]["fields"] if f["name"] == "outcome")
+    support = {o["value"]: o["support"] for o in outcome["options"]}
+    assert support == {
+        "accepted": "supports",
+        "rejected": "disputes",
+        "controversial": None,
+        "deferred": None,
+    }
+
+
+def test_support_must_say_which_way(tmp_path: Path) -> None:
+    def edit(d: dict[str, Any]) -> None:
+        d["enums"]["Outcome"]["permissible_values"]["deferred"]["annotations"] = {
+            "browser_support": "maybe"
+        }
+
+    with pytest.raises(SpecError, match="supports or disputes"):
+        build_view_spec(_edit(_schema_copy(tmp_path), edit))
