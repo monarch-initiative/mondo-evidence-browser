@@ -380,7 +380,7 @@ def build(cfg: BuildConfig) -> BuildReport:
     site_config["first_page"] = "first-page.json"
     (cfg.site_dir / "config.json").write_text(json.dumps(site_config, indent=2) + "\n")
     # Names for values the schema marks with browser_labels, from the registries.
-    spec["labels"] = {"resources": dict(sorted(names.items()))}
+    spec["labels"] = {**spec.get("labels", {}), "resources": dict(sorted(names.items()))}
     # The aggregation rules' bands (D-047) on the -1 .. +1 gauge, strongest first.
     spec["score_bands"] = gauge_bands(list(next(iter(bands)))) if bands else []
     # Where ids link to, by prefix (#38).

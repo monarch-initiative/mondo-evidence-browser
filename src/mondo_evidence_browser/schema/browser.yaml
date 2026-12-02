@@ -40,7 +40,9 @@
 #                                 rule_version; for
 #                                 a score component: line, kind, source, direction,
 #                                 weight, cluster, counted, reason
-#   browser_labels: resources     values are resource ids, shown by their registry names
+#   browser_labels: resources     values are resource ids, shown by their names (from the
+#                                 packets' reference snapshots); or the name of an enum:
+#                                 values are shown by its titles (skos:exactMatch → exact match)
 #   browser_quick: "<v> <v>"      on a sign-off form field: these options get one-click
 #                                 buttons in the table (others are on the record page)
 #   browser_titles: "<Enum> <field>"  on a class-valued slot of the record: the record's
@@ -376,9 +378,10 @@ classes:
           browser_role: line
       kind:
         title: Kind
+        range: EvidenceKind
         description: >-
-          What kind of evidence the line is, e.g. concordance (a source asserts the
-          same statement) or computational (a lexical match).
+          What kind of evidence the line is, e.g. a mapping (a source asserts the same
+          statement on a record mapped to the Mondo term) or a computed match.
         annotations:
           browser_role: kind
       source:
@@ -657,6 +660,22 @@ classes:
       browser_renderer: mapping
     slot_usage: *source_claim
 
+  MappingStepView:
+    is_a: AlignmentStep
+    description: >-
+      How a source's id was resolved to the Mondo term: shown on the arrow between them,
+      as the step's predicate and the mapping set it comes from.
+    annotations:
+      browser_overlay: true
+    slot_usage:
+      predicate:
+        annotations:
+          browser_role: mapping_predicate
+          browser_labels: StatementPredicate  # skos:exactMatch reads "exact match"
+      mapping_set:
+        annotations:
+          browser_role: via
+
   SourceRecordView:
     is_a: ExternalRecord
     description: >-
@@ -765,26 +784,75 @@ enums:
       curators' mockup).
     permissible_values:
       oboInOwl:hasExactSynonym:
+        title: has exact synonym
         annotations:
           browser_title: "“{object_label}” is an exact synonym of {subject_label} ({statement.subject})"
       oboInOwl:hasRelatedSynonym:
+        title: has related synonym
         annotations:
           browser_title: "“{object_label}” is a related synonym of {subject_label} ({statement.subject})"
       oboInOwl:hasNarrowSynonym:
+        title: has narrow synonym
         annotations:
           browser_title: "“{object_label}” is a narrow synonym of {subject_label} ({statement.subject})"
       oboInOwl:hasBroadSynonym:
+        title: has broad synonym
         annotations:
           browser_title: "“{object_label}” is a broad synonym of {subject_label} ({statement.subject})"
       rdfs:subClassOf:
+        title: subclass of
         annotations:
           browser_title: "{subject_label} ({statement.subject}) is a subclass of {object_label} ({statement.object})"
       skos:exactMatch:
+        title: exact match
         annotations:
           browser_title: "{subject_label} ({statement.subject}) is an exact match to {object_label} ({statement.object})"
       skos:broadMatch:
+        title: broad match
         annotations:
           browser_title: "{subject_label} ({statement.subject}) has a broader match in {object_label} ({statement.object})"
       skos:narrowMatch:
+        title: narrow match
         annotations:
           browser_title: "{subject_label} ({statement.subject}) has a narrower match in {object_label} ({statement.object})"
+      skos:closeMatch:
+        title: close match
+      skos:relatedMatch:
+        title: related match
+
+  EvidenceKind:
+    description: >-
+      What kind of evidence an evidence line is (the requirements' evidence item types,
+      D-043), named as curators read it.
+    permissible_values:
+      concordance:
+        title: Mapping
+        description: >-
+          A source asserts the same statement on a record mapped to the Mondo term
+          (concordance, EI.PRIOR_CLAIM.DIRECT_STRUCTURED).
+      computational:
+        title: Computed match
+        description: A computed score, e.g. the Mondo term and a source's record share a name.
+      external_record:
+        title: Source record
+      document:
+        title: Publication
+      candidate_reference:
+        title: Candidate reference
+        description: A reference found in a source's annotations, not yet checked.
+      expert_judgement:
+        title: Expert knowledge
+      organisational_decision:
+        title: Organisation's decision
+      text_mining:
+        title: Text mining
+      data_item:
+        title: Data
+      study_result:
+        title: Study result
+      mixed:
+        title: Mixed evidence
+      empty:
+        title: No evidence items
+      unknown:
+        title: Unknown kind

@@ -192,6 +192,13 @@ def test_the_evidence_reads_as_supported_by_boxes(page: Page, site: Site) -> Non
     expect(synonym).to_have_text("has exact synonym: hyperargininemia")
     mondo = pair.locator(":scope > .term")
     expect(mondo).to_contain_text("arginase deficiency")
+    # The arrow says how the packet maps the source's term to Mondo: the step's
+    # predicate and the mapping set it comes from (Mondo's own file).
+    arrow = pair.locator(".mapping-link")
+    expect(arrow).to_contain_text("exact match")
+    expect(arrow.get_by_role("link", name="mondo.sssom.tsv")).to_have_attribute(
+        "href", "http://purl.obolibrary.org/obo/mondo/mappings/mondo.sssom.tsv"
+    )
 
     def box(locator: Locator) -> dict[str, float]:
         return dict(locator.evaluate("e => e.getBoundingClientRect().toJSON()"))
@@ -207,9 +214,18 @@ def test_the_evidence_reads_as_supported_by_boxes(page: Page, site: Site) -> Non
     more = omim.locator("details.more")
     expect(more).to_have_count(1)
     expect(more.locator("summary")).to_have_text("Full evidence")
-    expect(omim.get_by_text("mondo.sssom.tsv")).to_be_hidden()
+    expect(omim.get_by_text("normalization_curated")).to_be_hidden()  # the step's quality
     more.locator("summary").click()
-    expect(omim.get_by_text("mondo.sssom.tsv").first).to_be_visible()
+    expect(omim.get_by_text("normalization_curated")).to_be_visible()
+
+
+def test_the_map_and_the_boxes_name_the_evidence_alike(page: Page, site: Site) -> None:
+    """A source's evidence is "Mapping" on the map, in its box and in the score table."""
+    page.goto(f"{site.url}/record.html?id={MAPPING}")
+    graph = page.locator("#record figure.evidence-map")
+    expect(graph.locator(".map-kind").filter(has_text="Mapping")).to_have_count(2)
+    expect(graph.locator(".map-kind").filter(has_text="Computed match")).to_have_count(1)
+    expect(graph).not_to_contain_text("concordance", ignore_case=True)
 
 
 def test_a_lexical_match_gets_its_own_box(page: Page, site: Site) -> None:

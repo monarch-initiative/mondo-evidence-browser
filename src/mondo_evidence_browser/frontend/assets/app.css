@@ -564,19 +564,23 @@ article.mapping > header { display: flex; align-items: center; gap: 10px; }
 article.mapping .source { font-weight: 650; }
 .mapping-pair { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 12px; align-items: start; }
 /* The arrow and the Mondo term line up with the source's term, not the whole column. */
-.mapping-pair > .mapping-link { align-self: start; margin-top: 26px; }
+.mapping-pair > .mapping-link { align-self: start; margin-top: 18px; }
 .term { display: grid; gap: 2px; padding: 12px 14px; border-radius: var(--radius-sm); background: var(--panel-2);
   border: 1px solid var(--line); min-width: 0; }
 .term-origin { font-size: 0.72rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
 .term-label { font-weight: 650; overflow-wrap: anywhere; }
 .term-id { font-family: var(--mono); font-size: 0.85rem; }
-.mapping-link { font-size: 1.4rem; color: var(--accent); line-height: 1; }
+.mapping-link { display: grid; justify-items: center; gap: 2px; color: var(--accent); text-align: center; }
+.mapping-arrow { font-size: 1.4rem; line-height: 1; }
+.mapping-how { font-size: 0.75rem; font-weight: 600; color: var(--ink-2); white-space: nowrap; }
+.mapping-via { font-size: 0.72rem; color: var(--muted); max-width: 9rem; overflow-wrap: anywhere; }
 dl.facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 16px; margin: 0; font-size: 0.88rem; }
 dl.facts dt { color: var(--muted); }
 dl.facts dd { margin: 0; overflow-wrap: anywhere; }
 @container (max-width: 520px) {
   .mapping-pair { grid-template-columns: minmax(0, 1fr); }
-  .mapping-link { transform: rotate(90deg); justify-self: center; }
+  .mapping-link { justify-self: center; }
+  .mapping-arrow { transform: rotate(90deg); }
   /* Stacked, the two terms stay joined by the arrow and what the source says comes
      after them; between them it would read as if it were what maps to Mondo. */
   .source-side { display: contents; }

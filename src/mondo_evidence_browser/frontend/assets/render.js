@@ -192,6 +192,34 @@ function linkOrText(spec, value, kind = "curie") {
   return isEmpty(value) ? null : renderScalar(spec, kind, value, { format: "curie" });
 }
 
+// The arrow between a source's term and the Mondo term, saying how the packet resolved
+// one to the other: the step's predicate (by its label: "exact match") and the mapping
+// set it comes from (by file name, linked).
+function mappingLink(spec, cls, item) {
+  const stepSlot = (role) => {
+    for (const c of Object.values(spec.classes)) {
+      const slot = c.slots.find((s) => s.role === role);
+      if (slot) return slot;
+    }
+    return null;
+  };
+  const predicate = deepValueWithRole(spec, cls, item, "mapping_predicate");
+  const labels = stepSlot("mapping_predicate")?.labels;
+  const how = isEmpty(predicate) ? null : spec.labels?.[labels]?.[predicate] || predicate;
+  const via = deepValueWithRole(spec, cls, item, "via");
+  const file = isEmpty(via) ? null : String(via).replace(/\/+$/, "").split("/").pop();
+  const words = [how || "mapped to", file ? `(${file})` : null].filter(Boolean).join(" ");
+  return el(
+    "span",
+    { class: "mapping-link", "aria-label": words },
+    how ? el("span", { class: "mapping-how" }, how) : null,
+    el("span", { class: "mapping-arrow", "aria-hidden": "true" }, "⟷"),
+    file
+      ? el("a", { class: "mapping-via", href: String(via), rel: "noopener", target: "_blank", title: String(via) }, file)
+      : null,
+  );
+}
+
 function term(spec, id, label, origin) {
   return el(
     "div",
@@ -237,7 +265,7 @@ const RENDERERS = {
           claim ? el("span", { class: "connector", "aria-hidden": "true" }) : null,
           claim ? el("p", { class: "assertion" }, claim) : null,
         ),
-        el("span", { class: "mapping-link", "aria-label": "maps to" }, "⟷"),
+        mappingLink(spec, cls, item),
         term(spec, ctx?.term, ctx?.termLabel, "Mondo"),
       ),
       rest ? fullEvidence(rest) : null,
