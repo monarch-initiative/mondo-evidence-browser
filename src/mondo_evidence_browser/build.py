@@ -10,6 +10,7 @@ from __future__ import annotations
 import gzip
 import hashlib
 import json
+import os
 import shutil
 from collections.abc import Iterator
 from dataclasses import dataclass, field
@@ -324,7 +325,22 @@ def build(cfg: BuildConfig) -> BuildReport:
         "as_of": cfg.as_of.isoformat(),
         "source": str(cfg.store_dir),
     }
-    report.records = build_index(cfg.index_path, records(), spec, provenance)
+    # Built beside the last good index and swapped in only once it has records, so a
+    # build that stops leaves the index (which the service reads) and the site as they were.
+    cfg.index_path.parent.mkdir(parents=True, exist_ok=True)
+    building = cfg.index_path.with_name(cfg.index_path.name + ".building")
+    report.records = build_index(building, records(), spec, provenance)
+    if report.records == 0:
+        building.unlink()
+        if report.skipped:
+            raise BuildError(
+                f"none of the {report.skipped:,} packets in {cfg.store_dir} are in a format "
+                "the browser reads (mondo-ai's SIEVE profile packets; first one: "
+                f"{report.skipped_examples[0]}). Is the packet store up to date? For "
+                "../mondo-ai, pull it."
+            )
+        raise BuildError(f"{cfg.store_dir} has no packets")
+    os.replace(building, cfg.index_path)
     report.unmatched_decisions = sum(
         len(history)
         for record_id, history in decisions.items()
