@@ -214,28 +214,32 @@ const RENDERERS = {
     const source = role("source_name") || spec.labels?.resources?.[sourceId] || sourceId || "Another source";
     const predicate = role("source_predicate");
     const assertion = role("source_assertion");
-    // Inside an evidence line's box the line names the source and folds the rest.
+    // Inside an evidence line's box the line names the source and the kind of evidence,
+    // and folds the rest.
     const inLine = Boolean(ctx?.inLine);
     const rest = inLine ? null : restOf(spec, className, item, depth, ctx);
+    const claim = isEmpty(assertion) ? null : [predicate, assertion].filter((x) => !isEmpty(x)).join(": ");
+    // Drawn as the argument the curators' mockup makes (#6): the source's term maps to the
+    // Mondo term (⟷), and what the source says hangs off its own term, joined by a line.
     return el(
       "article",
       { class: "mapping", "data-class": className },
-      el(
-        "header",
-        {},
-        el("span", { class: "kind" }, cls.title || className),
-        inLine ? null : el("span", { class: "source" }, source),
-      ),
+      inLine
+        ? null
+        : el("header", {}, el("span", { class: "kind" }, cls.title || className), el("span", { class: "source" }, source)),
       el(
         "div",
         { class: "mapping-pair" },
-        term(spec, role("source_term"), role("source_term_label"), source),
-        el("span", { class: "mapping-link", "aria-label": "mapped to" }, "⟷"),
+        el(
+          "div",
+          { class: "source-side" },
+          term(spec, role("source_term"), role("source_term_label"), source),
+          claim ? el("span", { class: "connector", "aria-hidden": "true" }) : null,
+          claim ? el("p", { class: "assertion" }, claim) : null,
+        ),
+        el("span", { class: "mapping-link", "aria-label": "maps to" }, "⟷"),
         term(spec, ctx?.term, ctx?.termLabel, "Mondo"),
       ),
-      isEmpty(assertion)
-        ? null
-        : el("p", { class: "assertion" }, [predicate, assertion].filter((x) => !isEmpty(x)).join(": ")),
       rest ? fullEvidence(rest) : null,
     );
   },
@@ -258,6 +262,8 @@ const RENDERERS = {
     // details go in one fold.
     const classOf = (item) => resolveClass(spec, itemsSlot.class, item);
     const carded = items.filter((item) => spec.classes[classOf(item)]?.renderer);
+    // The kind of evidence, from the carded items' classes (e.g. "Mapping").
+    const kinds = [...new Set(carded.map((item) => spec.classes[classOf(item)]?.title).filter(Boolean))];
     const folded = [
       ...items.map((item) =>
         spec.classes[classOf(item)]?.renderer
@@ -273,11 +279,12 @@ const RENDERERS = {
         "p",
         { class: `line-head dir-${String(direction || "").toLowerCase()}` },
         source ? el("span", { class: "line-source" }, source) : null,
+        kinds.map((kind) => el("span", { class: "kind" }, kind)),
         direction ? el("span", { class: "dir" }, String(direction)) : null,
         strength ? el("span", { class: "strength" }, `${strength} evidence`) : null,
       ),
-      isEmpty(summary) ? null : el("p", { class: "line-summary" }, String(summary)),
       carded.map((item) => rendered(spec, classOf(item), item, depth + 1, inLine)),
+      isEmpty(summary) ? null : el("p", { class: "line-summary" }, String(summary)),
       fullEvidence(folded),
     );
   },
