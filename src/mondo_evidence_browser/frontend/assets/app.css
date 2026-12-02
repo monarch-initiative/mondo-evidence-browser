@@ -739,3 +739,10 @@ th button.info:hover, th button.info[aria-expanded="true"] { color: var(--ink); 
   .score-guide .explainer.panel { margin: 0 -16px; }
 }
 .records thead th:has(button.info) { white-space: nowrap; }
+
+/* Curators' current reviews as expert support (#43), after the sources' boxes. */
+.expert-support { display: grid; gap: 12px; margin-top: 12px; }
+.expert-who { margin: 0; font-size: 0.9rem; color: var(--ink-2); }
+.expert-rationale {
+  margin: 0; padding: 6px 12px; border-left: 3px solid var(--line-strong); color: var(--ink-2);
+}

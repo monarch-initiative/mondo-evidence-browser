@@ -10,6 +10,7 @@ import { evidenceMap, recordGauge } from "./charts.js";
 import {
   byRole,
   el,
+  expertSupport,
   fillTemplate,
   getPath,
   isEmpty,
@@ -378,6 +379,11 @@ async function main() {
       const list = result.body.decisions;
       live.seen = list.length ? list[list.length - 1].decision_id : null;
       renderHistory(history, spec, list, result.body.current_reviews || []);
+      // Curators' current reviews as expert support, after the sources' boxes (#43).
+      const evidence = article.querySelector("section.evidence");
+      evidence?.querySelector(".expert-support")?.remove();
+      const experts = expertSupport(spec, list, result.body.current_reviews || []);
+      if (evidence && experts.length) evidence.append(el("div", { class: "expert-support" }, experts));
       // The status in this build may predate recent sign-offs; show the live one.
       const column = spec.columns.find((c) => c.name === spec.status);
       const cell = article.querySelector(`dd[data-column="${spec.status}"]`);

@@ -94,6 +94,10 @@ ruff. `just test-unit` and `just test-browser` run each half on its own.
     agree, that outcome; if they differ, Controversial. A deferral abstains, and a
     review of an older version does not count (if none is current, the record is
     "signed off on an older version").
+  - A curator's current Agree or Disagree also shows under "Supported by" as an
+    "Expert knowledge" box (supporting or disputing), with their ORCID and rationale.
+    It is not counted in the score, which stays mondo-ai's, from the packet. Which
+    outcomes count, and which way, is `browser_support` on the `Outcome` values.
   - Curators working in parallel see each other's decisions straight away, without
     waiting for a rebuild:
     - the list shows the up-to-date status of records signed off since the build

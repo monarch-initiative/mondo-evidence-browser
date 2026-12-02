@@ -53,8 +53,9 @@ CLASS_ANNOTATIONS = {
     "browser_overlay",
     "browser_renderer",
     "browser_reviewer",
+    "browser_support",
 }
-ENUM_VALUE_ANNOTATIONS = {"browser_meaning", "browser_title"}
+ENUM_VALUE_ANNOTATIONS = {"browser_meaning", "browser_title", "browser_support"}
 
 NUMBER_TYPES = {"float", "double", "decimal"}
 CURIE_TYPES = {"uriorcurie", "uri", "curie"}
@@ -252,6 +253,7 @@ class _Builder:
             "title_template": ann.get("browser_title"),
             "renderer": ann.get("browser_renderer"),
             "reviewer_template": ann.get("browser_reviewer"),
+            "support_title": ann.get("browser_support"),
             "description": cls.description,
             "ancestors": list(self.sv.class_ancestors(name))[1:],
             "slots": [self.slot_entry(s) for s in self.sv.class_induced_slots(name)],
@@ -393,6 +395,7 @@ def _enum_values(sv: SchemaView, name: str) -> list[dict[str, Any]]:
             "title": pv.title or value,
             "description": pv.description,
             "meaning": _annotations(pv, ENUM_VALUE_ANNOTATIONS).get("browser_meaning"),
+            "support": _annotations(pv, ENUM_VALUE_ANNOTATIONS).get("browser_support"),
         }
         for value, pv in (enum.permissible_values or {}).items()
     ]
@@ -474,6 +477,11 @@ def build_view_spec(schema_path: Path = SCHEMA_PATH) -> dict[str, Any]:
                 )
             column_names = {c["name"] for c in columns}
             for option in options or []:
+                if option["support"] not in (None, "supports", "disputes"):
+                    raise SpecError(
+                        f"browser_support of {option['value']} must be supports or disputes, "
+                        f"got {option['support']!r}"
+                    )
                 missing = [
                     p
                     for p in _template_paths(option["meaning"])

@@ -665,7 +665,7 @@ def test_a_narrow_search_can_be_sorted_by_any_column(page: Page, big_site: Site)
 
 
 def _sign_via_api(
-    site: Site, record_id: str, outcome: str, token: str | None = None
+    site: Site, record_id: str, outcome: str, token: str | None = None, rationale: str = ""
 ) -> dict[str, object]:
     """Another curator's sign-off, made through the service while this page is open."""
     import httpx
@@ -678,13 +678,47 @@ def _sign_via_api(
             "seen_version": record["record_version"],
             "seen_rule_version": record["inclusion_score"]["rule_version"],
             "seen_decision": history[-1]["decision_id"] if history else None,
-            "values": {"outcome": outcome},
+            "values": {"outcome": outcome, **({"rationale": rationale} if rationale else {})},
         },
         headers={"Authorization": f"Bearer {token or id_token()}"},
     )
     assert response.status_code == 201, response.text
     decision: dict[str, object] = response.json()["decision"]
     return decision
+
+
+def test_curators_reviews_show_as_expert_support(page: Page, site: Site) -> None:
+    """#43 (slide 1): a curator's current Agree is "expert knowledge" support, with their
+    ORCID; a Disagree disputes. They are not in the score, which is mondo-ai's."""
+    key = _unreviewed_key(page, site, skip={PACKET})
+    sandbox = id_token(sub="0009-0001-1754-9409", given_name="Sandbox", family_name="Curator")
+    _sign_via_api(site, key, "deferred")  # replaced next: only current reviews count
+    _sign_via_api(site, key, "accepted", rationale="OMIM and Orphanet both list it.")
+    _sign_via_api(site, key, "rejected", token=sandbox)
+    page.goto(f"{site.url}/record.html?id={key}")
+    experts = page.locator("#record section.evidence section.line.expert")
+    expect(experts).to_have_count(2)
+    agree = experts.filter(has_text="Josiah Carberry")
+    head = agree.locator(".line-head")
+    expect(head).to_contain_text("Expert knowledge")
+    expect(head).to_contain_text(re.compile("supports", re.IGNORECASE))
+    expect(agree.get_by_role("link", name="ORCID:0000-0002-1825-0097")).to_have_attribute(
+        "href", "https://orcid.org/0000-0002-1825-0097"
+    )
+    expect(agree).to_contain_text("OMIM and Orphanet both list it.")
+    expect(agree).to_contain_text("Not counted in the score")
+    disagree = experts.filter(has_text="Sandbox Curator")
+    expect(disagree.locator(".line-head")).to_contain_text(re.compile("disputes", re.IGNORECASE))
+    # The sources' own boxes are still there, before the experts'.
+    expect(page.locator("#record section.evidence section.line:not(.expert)").first).to_be_visible()
+
+
+def test_a_deferral_is_not_expert_support(page: Page, site: Site) -> None:
+    key = _unreviewed_key(page, site, skip={PACKET})
+    _sign_via_api(site, key, "deferred")
+    page.goto(f"{site.url}/record.html?id={key}")
+    expect(page.locator("#history li.decision")).to_have_count(1)
+    expect(page.locator("#record section.line.expert")).to_have_count(0)
 
 
 def _unreviewed_key(page: Page, site: Site, skip: set[str]) -> str:
@@ -702,7 +736,7 @@ def _tab_of(site: Site, key: str) -> str:
     """The list query for the tab a record is on."""
     record = site.index.get(key)
     assert record is not None
-    return f"?tab={record['mondo_membership']}"
+    return f"?tab={record['claim_type']}"
 
 
 def test_the_list_shows_sign_offs_made_after_the_build(page: Page, site: Site) -> None:

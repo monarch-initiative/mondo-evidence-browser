@@ -56,6 +56,9 @@
 #                                 list's quick buttons can fill it from a row)
 #   browser_title: "{path} ..."   on a value of a browser_titles enum: the heading template
 #                                 for records with that value
+#   browser_support: supports|disputes  on a sign-off option: a curator's current review
+#                                 with it shows under the evidence as that class's
+#                                 browser_support (e.g. expert knowledge)
 #
 # Class annotations:
 #   browser_root: true            the class whose instances are the records
@@ -69,6 +72,9 @@
 #                                 instances of the parent are shown as this class
 #   browser_reviewer: "{path}"   on the history class: who made a sign-off, for the
 #                                 summary of each curator's current review
+#   browser_support: "<title>"    on the history class: curators' current reviews whose
+#                                 outcome has browser_support are evidence, shown under
+#                                 that title
 #   browser_renderer: mapping|line|score  draw instances with that renderer (anything
 #                                 else, or none, gets the generic view); score draws each
 #                                 line's contribution above the generic view
@@ -469,6 +475,7 @@ classes:
         description: Optional, one or two sentences (D-051).
         annotations:
           browser_widget: textarea
+          browser_role: rationale
       guideline:
         title: Guideline or SOP followed
         description: Optional, e.g. the Mondo synonym curation guide (D-051).
@@ -487,6 +494,10 @@ classes:
       browser_history: Review history
       browser_title: "Signed off by {curator.name} on {decided_at}"
       browser_reviewer: "{curator.name}"
+      # A curator's current review that points one way is evidence too (#43), shown
+      # under Supported by with this name; which way comes from browser_support on the
+      # outcome's value.
+      browser_support: Expert knowledge
     attributes:
       decision_id:
         identifier: true
@@ -523,6 +534,8 @@ classes:
         title: Decided at
         range: datetime
         required: true
+        annotations:
+          browser_role: decided_at
       replaces:
         title: Replaces
         description: >-
@@ -565,6 +578,8 @@ classes:
         title: ORCID
         range: uriorcurie
         required: true
+        annotations:
+          browser_role: reviewer_id
       name:
         title: Name
       role:
@@ -748,11 +763,13 @@ enums:
         description: The claim is in Mondo.
         annotations:
           browser_meaning: "I agree that {subject_label} ({statement.subject}) {statement.predicate.label} “{object_label}”"
+          browser_support: supports  # a curator's agreement is expert support (#43)
       rejected:
         title: Disagree
         description: The claim stays out of, or is removed from, Mondo. Kept on record.
         annotations:
           browser_meaning: "I disagree that {subject_label} ({statement.subject}) {statement.predicate.label} “{object_label}”"
+          browser_support: disputes
       controversial:
         title: Controversial
         description: Kept, with disputing evidence acknowledged.

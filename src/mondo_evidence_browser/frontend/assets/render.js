@@ -512,6 +512,54 @@ export function fillHeading(spec, template, record) {
   return parts;
 }
 
+// Curators' current reviews as evidence (#43): one box per review whose outcome says
+// which way it points (browser_support on the option), under the history class's
+// browser_support title ("Expert knowledge"): who, their ORCID, their rationale. Not
+// part of the score, which is the packet's. Returns the boxes ([] if none).
+export function expertSupport(spec, decisions, current) {
+  const cls = spec.classes[spec.history];
+  const field = (spec.form?.fields || []).find((f) => f.options?.some((o) => o.support));
+  const idSlot = cls?.slots.find((s) => s.role === "id")?.name;
+  if (!cls?.support_title || !field || !idSlot) return [];
+  const byId = new Map(decisions.map((d) => [d[idSlot], d]));
+  return current.flatMap(({ decision_id: id, out_of_date: outOfDate }) => {
+    const decision = byId.get(id);
+    const option = decision && field.options.find((o) => o.value === decision[field.name]);
+    if (!option?.support) return [];
+    const role = (r) => deepValueWithRole(spec, cls, decision, r);
+    const orcid = role("reviewer_id");
+    const rationale = role("rationale");
+    const when = role("decided_at");
+    return [
+      el(
+        "section",
+        { class: "line expert", "data-decision": id },
+        el(
+          "p",
+          { class: `line-head dir-${option.support}` },
+          el("span", { class: "line-source" }, fillTemplate(cls.reviewer_template, decision) || String(orcid || "A curator")),
+          el("span", { class: "kind" }, cls.support_title),
+          el("span", { class: "dir" }, option.support),
+        ),
+        el(
+          "p",
+          { class: "expert-who" },
+          isEmpty(orcid) ? null : renderScalar(spec, "curie", orcid, { format: "curie" }),
+          ` · ${option.title}`,
+          isEmpty(when) ? null : ` · ${readableTime(when)}`,
+        ),
+        isEmpty(rationale) ? null : el("blockquote", { class: "expert-rationale" }, String(rationale)),
+        el(
+          "p",
+          { class: "line-summary" },
+          outOfDate ? "Given on an older version of this evidence. " : "",
+          "Not counted in the score, which is mondo-ai's, from the evidence packet.",
+        ),
+      ),
+    ];
+  });
+}
+
 // A record's heading: the title template when every value it names is there (its
 // identifiers as links), else the record's own sentence (browser_role: statement_text),
 // else its id.
