@@ -80,8 +80,14 @@ select = ["E", "F", "I", "UP", "B", "SIM"]
 # SPEC.md quotes instructions word for word, typos included.
 skip = ["LICENSE", "pyproject.toml", "uv.lock", "tests/fixtures/*", "SPEC.md"]
 quiet-level = 3
+# ALS: amyotrophic lateral sclerosis, not a typo of "also".
+ignore-words-list = "als"
 
 # Ref.: https://github.com/crate-ci/typos (spell checker)
 [tool.typos.files]
 # SPEC.md quotes instructions word for word, typos included.
 extend-exclude = ["LICENSE", "uv.lock", "pyproject.toml", "tests/fixtures/*", "SPEC.md"]
+
+[tool.typos.default.extend-words]
+# Amyotrophic lateral sclerosis, not a typo of "also".
+ALS = "ALS"

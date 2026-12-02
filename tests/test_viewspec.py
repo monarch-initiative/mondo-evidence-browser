@@ -244,7 +244,7 @@ def test_overlay_classes_add_display_hints_to_imported_classes(spec: dict[str, A
 def test_the_record_page_is_laid_out_from_the_schema(spec: dict[str, Any]) -> None:
     root = {s["name"]: s for s in spec["classes"][spec["root"]]["slots"]}
     statement = {s["name"]: s for s in spec["classes"]["BrowserStatement"]["slots"]}
-    assert statement["has_evidence_lines"]["section"] == "Evidence"
+    assert statement["has_evidence_lines"]["section"] == "Supported by"  # #6
     assert root["reference_snapshot"]["collapsed"] == "Sources, releases and rules"
     assert root["inclusion_score"]["collapsed"] == "How the score was computed"
     assert root["record_version"]["collapsed"] == "Record details"
@@ -388,3 +388,24 @@ def test_the_front_end_names_no_record_slot() -> None:
 def test_the_history_says_where_a_reviewers_name_is() -> None:
     spec = build_view_spec(SCHEMA_PATH)
     assert spec["classes"][spec["history"]]["reviewer_template"] == "{curator.name}"
+
+
+def test_headings_are_said_in_words_for_each_predicate(spec: dict[str, Any]) -> None:
+    """#6: the record heading per predicate, synonym first as in the curators' mockup."""
+    titles = spec["title_templates"]
+    assert titles["path"] == ["statement", "predicate", "code"]
+    assert titles["templates"]["oboInOwl:hasExactSynonym"] == (
+        "“{object_label}” is an exact synonym of {subject_label} ({statement.subject})"
+    )
+    assert "is a subclass of" in titles["templates"]["rdfs:subClassOf"]
+    # Predicates without a sentence fall back to the record's own title template.
+    assert spec["title_template"].startswith("{subject_label}")
+
+
+def test_a_heading_may_only_use_paths_records_have(tmp_path: Path) -> None:
+    def edit(d: dict[str, Any]) -> None:
+        values = d["enums"]["StatementPredicate"]["permissible_values"]
+        values["skos:exactMatch"]["annotations"]["browser_title"] = "{statement.nowhere} matches"
+
+    with pytest.raises(SpecError, match="statement.nowhere"):
+        build_view_spec(_edit(_schema_copy(tmp_path), edit))

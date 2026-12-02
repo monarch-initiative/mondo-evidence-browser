@@ -42,6 +42,7 @@ SLOT_ANNOTATIONS = {
     "browser_role",
     "browser_labels",
     "browser_quick",
+    "browser_titles",
 }
 CLASS_ANNOTATIONS = {
     "browser_root",
@@ -53,7 +54,7 @@ CLASS_ANNOTATIONS = {
     "browser_renderer",
     "browser_reviewer",
 }
-ENUM_VALUE_ANNOTATIONS = {"browser_meaning"}
+ENUM_VALUE_ANNOTATIONS = {"browser_meaning", "browser_title"}
 
 NUMBER_TYPES = {"float", "double", "decimal"}
 CURIE_TYPES = {"uriorcurie", "uri", "curie"}
@@ -172,6 +173,62 @@ class _Builder:
                 for role, where in self.roles(inner, here, (*seen, slot.range)).items():
                     out.setdefault(role, where)
         return out
+
+    def annotated(
+        self, cls: str, key: str, path: list[str], seen: tuple[str, ...]
+    ) -> tuple[SlotDefinition, list[str]] | None:
+        """The first slot with annotation ``key`` reachable through single-valued class
+        slots (following overlays), with its path; None if there is none."""
+        for slot in self.sv.class_induced_slots(cls):
+            here = [*path, slot.name]
+            if key in _annotations(slot, SLOT_ANNOTATIONS):
+                return slot, here
+            if self.kind(slot) == "class" and not slot.multivalued and slot.range not in seen:
+                found = self.annotated(self.shown(slot.range), key, here, (*seen, slot.range))
+                if found:
+                    return found
+        return None
+
+    def has_path(self, cls: str, path: list[str]) -> bool:
+        """Whether a dotted path of slots exists from ``cls`` (following overlays)."""
+        for step in path:
+            slots = {s.name: s for s in self.sv.class_induced_slots(cls)}
+            if step not in slots:
+                return False
+            cls = self.shown(slots[step].range or "")
+        return True
+
+    def title_templates(self, root: str) -> dict[str, Any] | None:
+        """Headings by the value of a slot (browser_titles), e.g. one per predicate.
+
+        Each template's paths must exist from the root, or the build stops.
+        """
+        found = self.annotated(root, "browser_titles", [], (root,))
+        if found is None:
+            return None
+        slot, path = found
+        spec = str(_annotations(slot, SLOT_ANNOTATIONS)["browser_titles"]).split()
+        if len(spec) != 2 or spec[0] not in self.enums:
+            raise SpecError(f"browser_titles on {slot.name} must be '<Enum> <field>', got {spec}")
+        enum, field = spec
+        inner = {s.name for s in self.sv.class_induced_slots(slot.range or "")}
+        if field not in inner:
+            raise SpecError(f"browser_titles field {field!r} is not a slot of {slot.range}")
+        templates = {
+            value: title
+            for value, pv in (self.sv.get_enum(enum).permissible_values or {}).items()
+            if (title := _annotations(pv, ENUM_VALUE_ANNOTATIONS).get("browser_title"))
+        }
+        for value, template in templates.items():
+            missing = [
+                p for p in _template_paths(template) if not self.has_path(root, p.split("."))
+            ]
+            if missing:
+                raise SpecError(
+                    f"browser_title of {enum} {value} uses {', '.join(missing)}, "
+                    "which records do not have"
+                )
+        return {"path": [*path, field], "templates": templates}
 
     def class_entry(self, name: str) -> dict[str, Any]:
         cls = self.sv.get_class(name)
@@ -433,6 +490,7 @@ def build_view_spec(schema_path: Path = SCHEMA_PATH) -> dict[str, Any]:
         "root": root,
         "key": keys[0],
         "title_template": _annotations(sv.get_class(root), CLASS_ANNOTATIONS).get("browser_title"),
+        "title_templates": builder.title_templates(root),
         "tabs": {"slot": tab.name, "values": _enum_values(sv, tab.range)} if tab else None,
         "columns": columns,
         "preview": sorted(builder.previews(root, [], (root,)), key=lambda p: p["order"]),

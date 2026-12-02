@@ -132,8 +132,78 @@ def test_view_evidence_opens_the_record_at_its_stable_url(page: Page, site: Site
     link.click()
     expect(page).to_have_url(f"{site.url}/record.html?id={PACKET_Q}")
     expect(page.locator("h1")).to_have_text(
-        "arginase deficiency (MONDO:0008814) has exact synonym “hyperargininemia”"
+        "“hyperargininemia” is an exact synonym of arginase deficiency (MONDO:0008814)"
     )
+
+
+SUBCLASS = "mondoai:pkt/7430b0213ba3"  # ALS subclass of motor neuron disorder, 3 sources
+MAPPING = "mondoai:pkt/fcd40e98174f"  # arginase deficiency exactMatch Orphanet:90, + lexical
+
+
+@pytest.mark.parametrize(
+    ("key", "heading"),
+    [
+        (PACKET, "“hyperargininemia” is an exact synonym of arginase deficiency (MONDO:0008814)"),
+        (
+            SUBCLASS,
+            "amyotrophic lateral sclerosis (MONDO:0004976) is a subclass of "
+            "motor neuron disorder (MONDO:0020128)",
+        ),
+        (
+            MAPPING,
+            "arginase deficiency (MONDO:0008814) is an exact match to Argininemia (Orphanet:90)",
+        ),
+    ],
+)
+def test_the_heading_says_the_statement_in_words_for_its_predicate(
+    page: Page, site: Site, key: str, heading: str
+) -> None:
+    """#6: the statement as a sentence, the synonym first, as in the curators' mockup."""
+    page.goto(f"{site.url}/record.html?id={key}")
+    expect(page.locator("h1")).to_have_text(heading)
+    expect(
+        page.locator("h1").get_by_role("link", name="MONDO:00", exact=False).first
+    ).to_be_visible()
+
+
+def test_the_evidence_reads_as_supported_by_boxes(page: Page, site: Site) -> None:
+    """#6 (slide 1): one box per source: the source's record ⟷ the Mondo term, and what
+    the source asserts; everything else one click away."""
+    page.goto(f"{site.url}/record.html?id={PACKET}")
+    section = page.locator("#record section.evidence")
+    expect(section.locator("h2")).to_have_text("Supported by")
+    boxes = section.locator("section.line")
+    expect(boxes).to_have_count(2)
+    omim = boxes.filter(has_text="OMIM carries the synonym")
+    head = omim.locator(".line-head")
+    expect(head).to_contain_text("OMIM")
+    expect(head).to_contain_text("supports")
+    card = omim.locator("article.mapping")
+    expect(card.locator("header")).to_contain_text("Mapping")
+    pair = card.locator(".mapping-pair")
+    expect(pair).to_contain_text("arginase deficiency")  # the Mondo term
+    expect(pair).to_contain_text("argininemia")  # OMIM's own name for its record
+    expect(pair.get_by_role("link", name="OMIM:207800")).to_be_visible()
+    expect(card.locator(".assertion")).to_have_text("has exact synonym: hyperargininemia")
+    expect(card.locator("header")).not_to_contain_text("OMIM")  # the box's head says it
+    # The rest (resolution chain, releases, rule) is in one fold per box, but there.
+    more = omim.locator("details.more")
+    expect(more).to_have_count(1)
+    expect(more.locator("summary")).to_have_text("Full evidence")
+    expect(omim.get_by_text("mondo.sssom.tsv")).to_be_hidden()
+    more.locator("summary").click()
+    expect(omim.get_by_text("mondo.sssom.tsv").first).to_be_visible()
+
+
+def test_a_lexical_match_gets_its_own_box(page: Page, site: Site) -> None:
+    page.goto(f"{site.url}/record.html?id={MAPPING}")
+    lexical = page.locator("#record section.line", has_text="share a name")
+    expect(lexical).to_have_count(1)
+    expect(lexical.locator(".line-head")).to_contain_text("Orphanet")
+    # The record and the computed score are details: folded, up front only the sentence.
+    expect(lexical.get_by_text("ComputationalScore")).to_be_hidden()
+    lexical.locator("details.more > summary").click()
+    expect(lexical.get_by_text("ComputationalScore")).to_be_visible()
 
 
 def test_record_page_reads_as_an_account_of_the_evidence(page: Page, site: Site) -> None:
@@ -161,9 +231,8 @@ def test_record_page_reads_as_an_account_of_the_evidence(page: Page, site: Site)
         "https://omim.org/entry/207800",  # straight to the source (#38)
     )
     expect(omim).to_contain_text("hyperargininemia")  # what OMIM asserts
-    expect(omim).to_contain_text("mondo.sssom.tsv")  # where the mapping to Mondo comes from
     # The source's predicate reads by its label (browser_field), never as an object.
-    expect(omim.locator("dl.facts")).to_contain_text("has exact synonym")
+    expect(omim.locator(".assertion")).to_contain_text("has exact synonym")
     expect(page.locator("#record")).not_to_contain_text("[object Object]")
     # Internal slots and what the heading already says stay out of the main view (the raw
     # record at the bottom still has everything).
@@ -450,7 +519,7 @@ def test_data_served_from_another_host(page: Page, external_data_site: Site) -> 
     _open_list(page, site)
     page.goto(f"{site.url}/record.html?id={PACKET}")
     expect(page.locator("h1")).to_have_text(
-        "arginase deficiency (MONDO:0008814) has exact synonym “hyperargininemia”"
+        "“hyperargininemia” is an exact synonym of arginase deficiency (MONDO:0008814)"
     )
     data_requests = [url for url in requests if "/evidence." in url]
     assert any(re.search(r"/evidence\.[0-9a-f]{12}\.sqlite\.png$", url) for url in data_requests), (
@@ -1065,7 +1134,7 @@ def test_the_heading_falls_back_to_the_statement_text(page: Page, site: Site) ->
     page.goto(f"{site.url}/record.html?id={PACKET}")
     expect(page.locator("h1")).to_be_visible()
     full = page.evaluate(HEADING, record)
-    assert full["links"] == 1 and full["text"].startswith("arginase deficiency (MONDO:0008814)")
+    assert full["links"] == 1 and full["text"].startswith("“hyperargininemia” is an exact synonym")
     unlabelled = {**record, "subject_label": None, "statement": {**record["statement"]}}
     unlabelled["statement"]["statement_text"] = "arginase deficiency has exact synonym 'X'"
     assert page.evaluate(HEADING, unlabelled)["text"] == "arginase deficiency has exact synonym 'X'"

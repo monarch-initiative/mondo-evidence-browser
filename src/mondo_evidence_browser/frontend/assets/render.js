@@ -159,17 +159,37 @@ function valueWithRole(cls, obj, role) {
   return slot?.field && value && typeof value === "object" ? value[slot.field] : value;
 }
 
-function linkOrText(spec, value, kind = "curie") {
-  return isEmpty(value) ? null : renderScalar(spec, kind, value, { format: "curie" });
+// A role's value on an object or, failing that, on the objects it holds (the first of
+// a list), e.g. the label of the record a source's claim was found in.
+function deepValueWithRole(spec, cls, obj, role, depth = 0) {
+  const direct = valueWithRole(cls, obj, role);
+  if (!isEmpty(direct) || depth > 2 || !obj || typeof obj !== "object") return direct;
+  for (const slot of cls.slots) {
+    if (slot.kind !== "class" || isEmpty(obj[slot.name])) continue;
+    const value = obj[slot.name];
+    const first = Array.isArray(value) ? value[0] : value;
+    const inner = spec.classes[resolveClass(spec, slot.class, first)];
+    const found = inner ? deepValueWithRole(spec, inner, first, role, depth + 1) : undefined;
+    if (!isEmpty(found)) return found;
+  }
+  return undefined;
 }
 
-// A link to a file reads as its name: ".../mappings/mondo.sssom.tsv" -> "mondo.sssom.tsv".
-function viaLink(value) {
-  if (isEmpty(value)) return null;
-  const text = String(value);
-  if (!/^https?:\/\//.test(text)) return document.createTextNode(text);
-  const name = text.replace(/\/+$/, "").split("/").pop() || text;
-  return el("a", { href: text, rel: "noopener", target: "_blank", title: text }, name);
+// An item's slots that its card does not show (those without a role), or null.
+function restOf(spec, className, item, depth, ctx) {
+  const cls = spec.classes[className];
+  const used = cls.slots.filter((s) => s.role).map((s) => s.name);
+  const left = cls.slots.some((s) => !used.includes(s.name) && s.layout !== "hidden" && !isEmpty(item[s.name]));
+  return left ? renderObject(spec, className, item, depth, { skip: used, ctx }) : null;
+}
+
+// Everything a box does not show up front, one click away.
+function fullEvidence(content) {
+  return el("details", { class: "more" }, el("summary", {}, "Full evidence"), content);
+}
+
+function linkOrText(spec, value, kind = "curie") {
+  return isEmpty(value) ? null : renderScalar(spec, kind, value, { format: "curie" });
 }
 
 function term(spec, id, label, origin) {
@@ -185,59 +205,80 @@ function term(spec, id, label, origin) {
 // Renderers a class can ask for with browser_renderer. Each reads slots by their
 // browser_role, never by name, and shows any other visible slots generically.
 const RENDERERS = {
-  // Concordance: the Mondo term and the source's term side by side, and the mapping.
+  // A source's own claim (#6): its record ⟷ the Mondo term, and what it asserts; the
+  // rest (resolution chain, release, …) folded.
   mapping(spec, className, item, depth, ctx) {
     const cls = spec.classes[className];
-    const role = (r) => valueWithRole(cls, item, r);
+    const role = (r) => deepValueWithRole(spec, cls, item, r);
     const sourceId = role("source_id");
     const source = role("source_name") || spec.labels?.resources?.[sourceId] || sourceId || "Another source";
-    const predicate = role("mapping_predicate");
-    const facts = [
-      ["Mapping from", viaLink(role("via"))],
-      ["Mapping predicate", isEmpty(predicate) ? null : document.createTextNode(String(predicate))],
-      ["Confidence", isEmpty(role("confidence")) ? null : document.createTextNode(formatNumber(role("confidence")))],
-      [`${source} asserts`, isEmpty(role("source_assertion")) ? null : document.createTextNode(String(role("source_assertion")))],
-    ].filter(([, value]) => value);
-    const used = cls.slots.filter((s) => s.role).map((s) => s.name);
-    const rest = cls.slots.some((s) => !used.includes(s.name) && s.layout !== "hidden" && !isEmpty(item[s.name]))
-      ? renderObject(spec, className, item, depth, { skip: used, ctx })
-      : null;
+    const predicate = role("source_predicate");
+    const assertion = role("source_assertion");
+    // Inside an evidence line's box the line names the source and folds the rest.
+    const inLine = Boolean(ctx?.inLine);
+    const rest = inLine ? null : restOf(spec, className, item, depth, ctx);
     return el(
       "article",
       { class: "mapping", "data-class": className },
-      el("header", {}, el("span", { class: "kind" }, "Concordance"), el("span", { class: "source" }, source)),
+      el(
+        "header",
+        {},
+        el("span", { class: "kind" }, cls.title || className),
+        inLine ? null : el("span", { class: "source" }, source),
+      ),
       el(
         "div",
         { class: "mapping-pair" },
-        term(spec, ctx?.term, ctx?.termLabel, "Mondo"),
-        el("span", { class: "mapping-link", "aria-label": predicate ? `mapped by ${predicate}` : "mapped to" }, "⟷"),
         term(spec, role("source_term"), role("source_term_label"), source),
+        el("span", { class: "mapping-link", "aria-label": "mapped to" }, "⟷"),
+        term(spec, ctx?.term, ctx?.termLabel, "Mondo"),
       ),
-      facts.length ? el("dl", { class: "facts" }, facts.flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)])) : null,
-      rest,
+      isEmpty(assertion)
+        ? null
+        : el("p", { class: "assertion" }, [predicate, assertion].filter((x) => !isEmpty(x)).join(": ")),
+      rest ? fullEvidence(rest) : null,
     );
   },
-  // An evidence line: which way and how strongly, then its evidence items.
+  // An evidence line (#6: one "Supported by" box): its source, which way and how
+  // strongly, what it says, its evidence items, and the rest folded.
   line(spec, className, line, depth, ctx) {
     const cls = spec.classes[className];
     const direction = valueWithRole(cls, line, "direction");
     const strength = valueWithRole(cls, line, "strength");
-    const items = slotWithRole(cls, "items");
+    const summary = valueWithRole(cls, line, "line_summary");
+    const sourceId = deepValueWithRole(spec, cls, line, "source_id");
+    const source = sourceId ? spec.labels?.resources?.[sourceId] || sourceId : null;
+    const itemsSlot = slotWithRole(cls, "items");
+    const items = itemsSlot ? line[itemsSlot.name] || [] : [];
     const used = cls.slots.filter((s) => s.role).map((s) => s.name);
-    const words = [direction, strength ? `${strength} evidence` : null].filter(Boolean);
     const anchor = valueWithRole(cls, line, "anchor");
+    const inLine = { ...ctx, inLine: true };
+    // Items with a card of their own (a source's claim) show up front; the rest of every
+    // item, the items without one (a record, a computed score) and the line's own
+    // details go in one fold.
+    const classOf = (item) => resolveClass(spec, itemsSlot.class, item);
+    const carded = items.filter((item) => spec.classes[classOf(item)]?.renderer);
+    const folded = [
+      ...items.map((item) =>
+        spec.classes[classOf(item)]?.renderer
+          ? restOf(spec, classOf(item), item, depth + 1, inLine)
+          : renderObject(spec, classOf(item), item, depth + 1, { ctx: inLine }),
+      ),
+      renderObject(spec, className, line, depth, { skip: used, ctx }),
+    ].filter(Boolean);
     return el(
       "section",
       { class: "line", "data-class": className, id: isEmpty(anchor) ? null : `line-${anchor}` },
-      words.length
-        ? el(
-            "p",
-            { class: `line-head dir-${String(direction || "").toLowerCase()}` },
-            words.map((w, i) => el("span", { class: i === 0 && direction ? "dir" : "strength" }, String(w))),
-          )
-        : null,
-      items ? renderValue(spec, items, line[items.name], depth, ctx) : null,
-      renderObject(spec, className, line, depth, { skip: used, ctx }),
+      el(
+        "p",
+        { class: `line-head dir-${String(direction || "").toLowerCase()}` },
+        source ? el("span", { class: "line-source" }, source) : null,
+        direction ? el("span", { class: "dir" }, String(direction)) : null,
+        strength ? el("span", { class: "strength" }, `${strength} evidence`) : null,
+      ),
+      isEmpty(summary) ? null : el("p", { class: "line-summary" }, String(summary)),
+      carded.map((item) => rendered(spec, classOf(item), item, depth + 1, inLine)),
+      fullEvidence(folded),
     );
   },
   // A score: each line's contribution drawn as a bar, then every number as usual.
@@ -440,9 +481,12 @@ export function fillHeading(spec, template, record) {
 // identifiers as links), else the record's own sentence (browser_role: statement_text),
 // else its id.
 export function recordHeading(spec, record) {
-  const paths = templatePaths(spec.title_template);
+  // In words for the record's predicate (browser_titles), else the class's template.
+  const by = spec.title_templates;
+  const template = (by && by.templates[getPath(record, by.path)]) || spec.title_template;
+  const paths = templatePaths(template);
   if (paths.length && paths.every((p) => !isEmpty(getPath(record, p.split("."))))) {
-    return fillHeading(spec, spec.title_template, record);
+    return fillHeading(spec, template, record);
   }
   const text = spec.roles?.statement_text ? getPath(record, spec.roles.statement_text) : null;
   return [isEmpty(text) ? String(record[spec.key]) : String(text)];

@@ -531,9 +531,16 @@ figure.contributions > figcaption { margin-top: 8px; font-size: 0.9rem; color: v
 /* Evidence: one card per item, drawn by its renderer. */
 .panel.evidence > ol.cards { gap: 14px; }
 li.card-rendered { list-style: none; }
-section.line { display: grid; gap: 10px; }
+/* One "Supported by" box per evidence line (#6). */
+section.line {
+  display: grid; gap: 10px; border: 1px solid var(--line); border-radius: var(--radius);
+  background: var(--panel); padding: 16px 18px;
+}
 section.line > dl.object:empty { display: none; }
-.line-head { margin: 0; display: flex; gap: 8px; align-items: center; font-size: 0.85rem; }
+.line-head { margin: 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 0.85rem; }
+.line-head .line-source { font-weight: 700; font-size: 1rem; color: var(--ink); margin-right: 4px; }
+.line-summary { margin: 0; color: var(--ink-2); max-width: 75ch; }
+.assertion { margin: 0; font-weight: 600; }
 .line-head .dir { font-weight: 700; text-transform: capitalize; padding: 2px 10px; border-radius: 999px;
   background: var(--chip); color: var(--ink-2); }
 .line-head.dir-supports .dir { background: var(--pos-soft); color: var(--pos); }
@@ -541,10 +548,7 @@ section.line > dl.object:empty { display: none; }
 .line-head .strength { color: var(--muted); }
 section.line > ol.cards { gap: 10px; }
 
-article.mapping {
-  border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel);
-  padding: 16px 18px; display: grid; gap: 14px;
-}
+article.mapping { display: grid; gap: 12px; }
 article.mapping > header { display: flex; align-items: center; gap: 10px; }
 article.mapping .kind { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
   color: var(--accent); background: var(--accent-soft); padding: 2px 8px; border-radius: 6px; }

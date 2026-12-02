@@ -184,7 +184,7 @@ Specific questions from Yasemin:
 
 | Point | Status |
 |---|---|
-| **Summary**: the evidence page doesn't show the synonym (X) anywhere but the title | Partly done. The record heading is now the full sentence (subject, Mondo id, predicate, “synonym”), and the record page reads as an account of the evidence ([PR #10](https://github.com/monarch-initiative/mondo-evidence-browser/pull/10)). Showing *why* it is a synonym (the "Supported by" layout of section 4) is #6, waiting for the SIEVE port. |
+| **Summary**: the evidence page doesn't show the synonym (X) anywhere but the title | Done: #6. The heading is the sentence ("“X” is an exact synonym of …"), and each "Supported by" box shows what the source asserts ("has exact synonym: X"). |
 | **Summary**: make clear "accept/reject" means "I agree that X is a synonym for Mondo:1234" | Done: #15, [PR #27](https://github.com/monarch-initiative/mondo-evidence-browser/pull/27). The options read Agree / Disagree and spell out the sentence for each record. |
 | **Home 0**: wording for more than synonyms; a tab per claim type | Done: a tab per claim type, #35. Wording per claim type is #36. |
 | **Home 1**: restate the statement under the title | Partly done: it now says curators sign claims off "to say whether they agree or disagree" ([PR #27](https://github.com/monarch-initiative/mondo-evidence-browser/pull/27)). Sabrina's "Proposed:" was left blank; her wording is still welcome. |
@@ -197,7 +197,7 @@ Specific questions from Yasemin:
 | **Search results 4**: remove "Score components" from the list | Done: #18, [PR #25](https://github.com/monarch-initiative/mondo-evidence-browser/pull/25). |
 | **Search results**: what "new" in the review status means | Done: #20, [PR #32](https://github.com/monarch-initiative/mondo-evidence-browser/pull/32). The mark is dropped; hovering shows who signed off and when. |
 | **Record page**: rename "history" to "review history" | Done: #14, [PR #22](https://github.com/monarch-initiative/mondo-evidence-browser/pull/22). |
-| **Record page**: "Chloroma" is an exact synonym of myeloid sarcoma → supported by … | Her mockup is section 4. Open: #6 (see its comment); unblocked now the browser reads the SIEVE store. |
+| **Record page**: "Chloroma" is an exact synonym of myeloid sarcoma → supported by … | Done: #6, following her mockup (section 4, slide 1). |
 | **Reviewing**: only review, or also propose? | Open question. |
 | **Reviewing**: does the review status change the score? | Not today. Under the meeting notes (section 5), an agreement becomes a line of expert support; the SIEVE profile models expert lines, so this waits for the port. |
 | **Reviewing**: what reviewing means; be clear what is approved | Done for the statement (#15). Agreeing with each support (section 4, slide 3) waits for the port. |
@@ -307,8 +307,8 @@ Sabrina Toro, 13 Nov (reply): example: we disagree with DO that their synonym is
 
 | Part | Status |
 |---|---|
-| The statement as a sentence with Agree/Disagree | Done: the record heading is the sentence, and Agree/Disagree spell it out (#15, [PR #27](https://github.com/monarch-initiative/mondo-evidence-browser/pull/27)). The heading still puts the Mondo term first ("testicular seminoma (MONDO:0003669) has exact synonym “Seminoma of testis”"); her order, synonym first, needs wording per predicate and goes with #6. |
-| "Supported by:" boxes, one per source, showing the mapping and the source's synonym | Open: #6 (see its comment). Unblocked: the SIEVE packets carry the source record, the mapping and what the source asserts. |
+| The statement as a sentence with Agree/Disagree | Done. The heading follows her order, synonym first, with wording per predicate (#6); Agree/Disagree spell the statement out (#15). The Agree/Disagree sentences still put the term first. |
+| "Supported by:" boxes, one per source, showing the mapping and the source's synonym | Done: #6. One box per evidence line: the source, which way and how strongly, what the line says, the source's record ⟷ the Mondo term, and what the source asserts; the rest under "Full evidence". |
 | The curator's ORCID as "expert knowledge" support | Open: #43. |
 | "Add support" (a PMID, "Reported in literature", "Confirmed by" an ORCID) | Open: #44. |
 | 👍 / 👎 on the mapping and on the synonym, per source | Open: #45. |
@@ -330,7 +330,7 @@ Yasemin's notes from meeting Sabrina about the proposal, word for word:
 
 | Note | Status |
 |---|---|
-| The synonym appears nowhere else on the page | As in section 3: the heading now carries it; the "Supported by" boxes (#6) wait for the port. |
+| The synonym appears nowhere else on the page | Done: #6 (the heading and each box). |
 | Agreeing that it is a synonym becomes part of the support (the ORCID, expert knowledge) | Open: #43. |
 | Add support, e.g. a PMID, confirmed by the ORCID | Open: #44. |
 | Agree or disagree with the mapping, and with the source term's synonym | Open: #45. |
