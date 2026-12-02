@@ -42,11 +42,13 @@ def test_tabs_and_columns_come_from_the_schema(page: Page, site: Site) -> None:
     _open_list(page, site)
     counts = site.meta["tab_counts"]
     tabs = page.locator("[role=tab]")
-    expect(tabs).to_have_count(3)  # mappings cannot be checked against Mondo yet
-    expect(tabs.nth(0)).to_contain_text("In Mondo")
-    expect(tabs.nth(0)).to_contain_text(str(counts["IN_MONDO"]))
-    expect(tabs.nth(1)).to_contain_text("Candidates")
-    expect(tabs.nth(2)).to_contain_text("Not checked")
+    expect(tabs).to_have_count(3)  # one per claim type with records (#35)
+    expect(tabs.nth(0)).to_contain_text("Synonym")
+    expect(tabs.nth(0)).to_contain_text(str(counts["C003"]))
+    expect(tabs.nth(1)).to_contain_text("Subclass placement")
+    expect(tabs.nth(2)).to_contain_text("Mapping")
+    # In Mondo / Candidates is a filter after the search box.
+    expect(page.locator("select[data-filter=mondo_membership]")).to_be_visible()
     expect(tabs.nth(0)).to_have_attribute("aria-selected", "true")
     headers = page.locator("table.records thead th[data-column]").all_text_contents()
     assert [h.replace("▾", "").replace("▴", "").replace("ⓘ", "").strip() for h in headers] == [
@@ -63,7 +65,7 @@ def test_default_order_is_by_score_descending(page: Page, site: Site) -> None:
     _open_list(page, site)
     expected = _keys(
         site,
-        "SELECT key FROM records WHERE tab = 'IN_MONDO' "
+        "SELECT key FROM records WHERE tab = 'C003' "
         "ORDER BY inclusion_score__value DESC, rowid DESC LIMIT 50",
     )
     assert _row_keys(page) == expected
@@ -73,12 +75,12 @@ def test_default_order_is_by_score_descending(page: Page, site: Site) -> None:
 
 def test_switching_tabs(page: Page, site: Site) -> None:
     _open_list(page, site)
-    page.get_by_role("tab", name=re.compile("Candidates")).click()
-    expect(page).to_have_url(re.compile(r"tab=CANDIDATE"))
+    page.get_by_role("tab", name=re.compile("Mapping")).click()
+    expect(page).to_have_url(re.compile(r"tab=C006"))
     expect(page.locator("body")).to_have_attribute("data-loading", "false")
-    candidates = set(_keys(site, "SELECT key FROM records WHERE tab = 'CANDIDATE'"))
+    mappings = set(_keys(site, "SELECT key FROM records WHERE tab = 'C006'"))
     shown = _row_keys(page)
-    assert shown and set(shown) <= candidates
+    assert shown and set(shown) <= mappings
 
 
 def test_sorting_by_a_column_header(page: Page, site: Site) -> None:
@@ -89,8 +91,7 @@ def test_sorting_by_a_column_header(page: Page, site: Site) -> None:
     expect(page).to_have_url(re.compile(r"sort=subject_label"))
     expected = _keys(
         site,
-        "SELECT key FROM records WHERE tab = 'IN_MONDO' "
-        "ORDER BY subject_label ASC, rowid ASC LIMIT 50",
+        "SELECT key FROM records WHERE tab = 'C003' ORDER BY subject_label ASC, rowid ASC LIMIT 50",
     )
     expect(page.locator("table.records tbody tr").first).to_have_attribute("data-key", expected[0])
     assert _row_keys(page) == expected
@@ -104,7 +105,7 @@ def test_unsortable_columns_have_no_sort_control(page: Page, site: Site) -> None
 
 
 def test_search(page: Page, site: Site) -> None:
-    _open_list(page, site, "?tab=CANDIDATE")
+    _open_list(page, site, "?tab=C003")
     page.get_by_label("Search records").fill("arginase")
     page.get_by_role("button", name="Search", exact=True).click()
     expect(page).to_have_url(re.compile(r"q=arginase"))
@@ -119,7 +120,7 @@ def test_filters_use_the_counts_in_meta(page: Page, site: Site) -> None:
     expect(select.locator("option", has_text="Unreviewed")).to_have_count(1)
     select.select_option("unreviewed")  # a filter applies as soon as it is picked
     expect(page).to_have_url(re.compile(r"review_status=unreviewed"))
-    n = site.meta["filter_values"]["IN_MONDO"]["review_status"]["unreviewed"]
+    n = site.meta["filter_values"]["C003"]["review_status"]["unreviewed"]
     expect(page.locator("#count")).to_contain_text(f"of {n} records")
 
 
@@ -309,7 +310,7 @@ def test_sign_off_form_comes_from_the_schema_and_records_a_decision(page: Page, 
 
 def test_reads_stay_lazy_on_a_large_index(page: Page, big_site: Site) -> None:
     # The replicated values are not in Mondo, so all 6,900 records are candidates.
-    _open_list(page, big_site, "?tab=CANDIDATE")
+    _open_list(page, big_site, "?tab=C003")
     page.locator("th[data-column=subject_label] button").click()
     expect(page.locator("th[data-column=subject_label]")).to_have_attribute(
         "aria-sort", "ascending"
@@ -353,7 +354,7 @@ def test_a_row_links_only_to_its_term_and_its_evidence(page: Page, site: Site) -
     row = page.locator(f"tr[data-key='{PACKET}']")
     hrefs = row.locator("a").evaluate_all("links => links.map(a => a.getAttribute('href'))")
     assert hrefs == ["term.html?id=MONDO%3A0008814", f"record.html?id={PACKET_Q}"]
-    for column in ("claim_type", "sources", "review_status", "subject_label"):
+    for column in ("mondo_membership", "sources", "review_status", "subject_label"):
         row.locator(f"td[data-column={column}]").click()
         expect(page).to_have_url(f"{site.url}/")
 
@@ -432,13 +433,13 @@ def test_the_score_table_explains_components_on_hover(page: Page, site: Site) ->
     assert header.evaluate("th => getComputedStyle(th).cursor") != "help"
 
 
-def test_tabs_without_records_are_hidden(page: Page, checked_only_site: Site) -> None:
-    site = checked_only_site
-    assert "NOT_CHECKED" not in site.meta["tab_counts"]
+def test_tabs_without_records_are_hidden(page: Page, site: Site) -> None:
+    """Claim types without records yet (e.g. definitions, C002) get no tab."""
+    assert "C002" not in site.meta["tab_counts"]
     _open_list(page, site)
-    expect(page.locator("[role=tab][data-tab=NOT_CHECKED]")).to_have_count(0)
-    page.goto(f"{site.url}/?tab=NOT_CHECKED")
-    expect(page.locator("[role=tab][data-tab=NOT_CHECKED]")).to_have_count(1)
+    expect(page.locator("[role=tab][data-tab=C002]")).to_have_count(0)
+    page.goto(f"{site.url}/?tab=C002")
+    expect(page.locator("[role=tab][data-tab=C002]")).to_have_count(1)
     expect(page.locator(".empty")).to_have_text("No records match.")
 
 
@@ -462,27 +463,27 @@ def test_data_served_from_another_host(page: Page, external_data_site: Site) -> 
 def _expected(site: Site, order: str, offset: int, where: str = "") -> list[str]:
     return _keys(
         site,
-        f"SELECT key FROM records WHERE tab = 'CANDIDATE' {where} ORDER BY {order} "
+        f"SELECT key FROM records WHERE tab = 'C003' {where} ORDER BY {order} "
         f"LIMIT 50 OFFSET {offset}",
     )
 
 
 def test_deep_pages_load_directly_and_cheaply(page: Page, big_site: Site) -> None:
-    _open_list(page, big_site, "?tab=CANDIDATE&page=80")
+    _open_list(page, big_site, "?tab=C003&page=50")
     order = "inclusion_score__value DESC, rowid DESC"
-    assert _row_keys(page) == _expected(big_site, order, 79 * 50)
-    candidates = big_site.meta["tab_counts"]["CANDIDATE"]
-    assert candidates >= 80 * 50
-    expect(page.locator("#count")).to_contain_text(f"3,951–4,000 of {candidates:,}")
+    assert _row_keys(page) == _expected(big_site, order, 49 * 50)
+    synonyms = big_site.meta["tab_counts"]["C003"]
+    assert synonyms >= 50 * 50
+    expect(page.locator("#count")).to_contain_text(f"2,451–2,500 of {synonyms:,}")
     read = page.evaluate("async () => await window.__meb.bytesRead()")
     size = (big_site.root / "evidence.db").stat().st_size
-    assert read < size * 0.1, f"page 80 read {read} of {size} bytes"
+    assert read < size * 0.1, f"page 50 read {read} of {size} bytes"
 
 
 def test_next_and_previous_continue_from_the_page_shown(page: Page, big_site: Site) -> None:
     where = "AND review_status = 'unreviewed'"
     order = "subject_label ASC, rowid ASC"
-    query = "?tab=CANDIDATE&review_status=unreviewed&sort=subject_label&dir=asc"
+    query = "?tab=C003&review_status=unreviewed&sort=subject_label&dir=asc"
     _open_list(page, big_site, query)
     next_page = page.get_by_role("button", name="Next →")
     previous = page.get_by_role("button", name="← Previous")
@@ -501,7 +502,7 @@ def _fts_keys(site: Site, match: str, order: str = "rowid") -> list[str]:
     return _keys(
         site,
         "SELECT key FROM records WHERE rowid IN "
-        f"(SELECT rowid FROM search WHERE search MATCH ?) AND tab = 'CANDIDATE' ORDER BY {order}",
+        f"(SELECT rowid FROM search WHERE search MATCH ?) AND tab = 'C003' ORDER BY {order}",
         match,
     )
 
@@ -509,7 +510,7 @@ def _fts_keys(site: Site, match: str, order: str = "rowid") -> list[str]:
 def test_search_with_a_filter_is_counted_and_paged_from_the_search_index(
     page: Page, big_site: Site
 ) -> None:
-    _open_list(page, big_site, "?tab=CANDIDATE&q=deficiency&review_status=unreviewed")
+    _open_list(page, big_site, "?tab=C003&q=deficiency&review_status=unreviewed")
     expected = _fts_keys(big_site, '"deficiency"*')
     expect(page.locator("#count")).to_contain_text(f"of {len(expected):,} records")
     assert _row_keys(page) == expected[:50]
@@ -520,12 +521,12 @@ def test_search_with_a_filter_is_counted_and_paged_from_the_search_index(
 
 
 def test_two_filters_are_counted_without_reading_rows(page: Page, big_site: Site) -> None:
-    _open_list(page, big_site, "?tab=CANDIDATE&review_status=unreviewed&claim_type=C003")
+    _open_list(page, big_site, "?tab=C003&review_status=unreviewed&mondo_membership=CANDIDATE")
     n = len(
         _keys(
             big_site,
-            "SELECT key FROM records WHERE tab = 'CANDIDATE' AND "
-            "review_status = 'unreviewed' AND claim_type = 'C003'",
+            "SELECT key FROM records WHERE tab = 'C003' AND "
+            "review_status = 'unreviewed' AND mondo_membership = 'CANDIDATE'",
         )
     )
     expect(page.locator("#count")).to_contain_text(f"of {n:,} records")
@@ -534,7 +535,7 @@ def test_two_filters_are_counted_without_reading_rows(page: Page, big_site: Site
 
 
 def test_a_broad_search_stays_in_the_default_order_and_says_so(page: Page, big_site: Site) -> None:
-    _open_list(page, big_site, "?tab=CANDIDATE&q=deficiency&sort=subject_label&dir=asc")
+    _open_list(page, big_site, "?tab=C003&q=deficiency&sort=subject_label&dir=asc")
     expect(page.locator("#notice")).to_contain_text("can't be sorted by another column")
     assert _row_keys(page) == _fts_keys(big_site, '"deficiency"*')[:50]
     expect(page.locator("th[data-column=inclusion_score__value]")).to_have_attribute(
@@ -549,13 +550,13 @@ def test_a_narrow_search_can_be_sorted_by_any_column(page: Page, big_site: Site)
         for w in ("myasthenic", "argininemia", "peripartum", "seminoma", "lyase", "werner")
         if 0
         < conn.execute(
-            "SELECT count(*) FROM records WHERE tab = 'CANDIDATE' AND rowid IN "
+            "SELECT count(*) FROM records WHERE tab = 'C003' AND rowid IN "
             "(SELECT rowid FROM search WHERE search MATCH ?)",
             (f'"{w}"*',),
         ).fetchone()[0]
         <= 500
     )
-    _open_list(page, big_site, f"?tab=CANDIDATE&q={word}&sort=subject_label&dir=asc")
+    _open_list(page, big_site, f"?tab=C003&q={word}&sort=subject_label&dir=asc")
     expect(page.locator("#notice")).to_be_hidden()
     expected = _fts_keys(big_site, f'"{word}"*', "subject_label ASC, rowid ASC")
     assert _row_keys(page) == expected[:50]
@@ -700,10 +701,10 @@ def test_the_first_page_shows_without_reading_the_database(page: Page, site: Sit
     # What the database gives for the default view: the default tab by score rank.
     expected = _keys(
         site,
-        "SELECT key FROM records WHERE tab = 'IN_MONDO' "
+        "SELECT key FROM records WHERE tab = 'C003' "
         "ORDER BY __rank__inclusion_score__value DESC LIMIT 50",
     )
-    count = f"1–{len(expected)} of {site.meta['tab_counts']['IN_MONDO']:,} records"
+    count = f"1–{len(expected)} of {site.meta['tab_counts']['C003']:,} records"
     page.route(re.compile(r".*/data/evidence\.(db|sqlite\.png).*"), lambda route: route.abort())
     page.goto(f"{site.url}/")
     expect(page.locator("table.records tbody tr").first).to_be_visible()
@@ -721,7 +722,7 @@ def test_other_views_still_come_from_the_database(page: Page, site: Site) -> Non
         site,
         "SELECT key FROM records WHERE tab = ? AND rowid IN "
         "(SELECT rowid FROM search WHERE search MATCH ?) ORDER BY rowid LIMIT 50",
-        "IN_MONDO",  # the default tab
+        "C003",  # the default tab
         '"sclerosis"*',
     )
     assert keys == expected
@@ -1098,7 +1099,7 @@ def test_the_sign_offs_are_headed_review_history(page: Page, site: Site) -> None
 
 def test_clearing_the_search_box_shows_every_record_again(page: Page, site: Site) -> None:
     """The box's own clear button (or deleting the text) undoes the search, like Clear all."""
-    total = site.meta["tab_counts"]["IN_MONDO"]
+    total = site.meta["tab_counts"]["C003"]
     _open_list(page, site, "?q=arginase")
     count = page.locator("#count")
     expect(count).not_to_contain_text(f"of {total} records")
