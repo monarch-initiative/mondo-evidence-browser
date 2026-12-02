@@ -336,8 +336,8 @@ def build(cfg: BuildConfig) -> BuildReport:
             raise BuildError(
                 f"none of the {report.skipped:,} packets in {cfg.store_dir} are in a format "
                 "the browser reads (mondo-ai's SIEVE profile packets; first one: "
-                f"{report.skipped_examples[0]}). Is the packet store up to date? For "
-                "../mondo-ai, pull it."
+                f"{report.skipped_examples[0]}). Is the packet store up to date? "
+                "`just fetch-packets` downloads mondo-ai's current one."
             )
         raise BuildError(f"{cfg.store_dir} has no packets")
     os.replace(building, cfg.index_path)

@@ -101,3 +101,22 @@ def test_build_of_an_unreadable_store_fails_with_the_reason(tmp_path: Path) -> N
     )
     assert result.exit_code == 1
     assert "none of the 1 packets" in result.output
+
+
+def test_build_without_a_packet_store_says_how_to_get_one(tmp_path: Path) -> None:
+    result = runner.invoke(
+        app,
+        [
+            "build",
+            "--store",
+            str(tmp_path / "no-store"),
+            "--mondo",
+            str(FIXTURES / "mondo_subset.obo"),
+            "--index",
+            str(tmp_path / "evidence.db"),
+            "--site",
+            str(tmp_path / "site"),
+        ],
+    )
+    assert result.exit_code == 1
+    assert "just fetch-packets" in result.output

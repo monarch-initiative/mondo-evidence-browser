@@ -66,7 +66,9 @@ when interfacing with external systems (ORCID, the network, untrusted tokens).
 
 - `just test`: pytest (unit, doctests, browser smoke tests), mypy, ruff
 - `just test-unit` / `just test-browser`
-- `just fetch-mondo`: download the Mondo release used for the two tabs
+- `just fetch-mondo`: download the Mondo release the build checks statements against
+- `just fetch-packets`: download mondo-ai's current packet store into `data/packet_store`
+  (what `just build` reads; `just build <dir>` reads another)
 - `just build`: index + static site (`var/evidence.db`, `site/`)
 - `just serve`: site + sign-off service on http://127.0.0.1:8000
 - `just spec`: print the view spec
