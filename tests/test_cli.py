@@ -77,3 +77,27 @@ def test_build_reports_duplicate_ids_without_a_traceback(tmp_path: Path) -> None
     assert result.exit_code == 1
     assert "appears twice" in result.output
     assert "Traceback" not in result.output
+
+
+def test_build_of_an_unreadable_store_fails_with_the_reason(tmp_path: Path) -> None:
+    store = tmp_path / "store"
+    store.mkdir()
+    (store / "packets_000.jsonl").write_text('{"id": "pkt_1", "statement": {}}\n')
+    result = runner.invoke(
+        app,
+        [
+            "build",
+            "--store",
+            str(store),
+            "--mondo",
+            str(FIXTURES / "mondo_subset.obo"),
+            "--config",
+            str(CONFIG),
+            "--index",
+            str(tmp_path / "evidence.db"),
+            "--site",
+            str(tmp_path / "site"),
+        ],
+    )
+    assert result.exit_code == 1
+    assert "none of the 1 packets" in result.output

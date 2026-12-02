@@ -132,6 +132,36 @@ def test_unrecognised_packets_are_skipped_and_reported(
     assert report.skipped_examples == ["packets_000.jsonl:25"]
 
 
+def test_a_store_the_browser_cannot_read_stops_the_build(tmp_path: Path) -> None:
+    """A build that skips every packet would publish an empty site without a word."""
+    from mondo_evidence_browser.build import BuildError
+
+    store = tmp_path / "store"
+    store.mkdir()
+    old = {"id": "pkt_1", "statement": {"predicate": {}}, "has_evidence_lines": []}
+    (store / "packets_000.jsonl").write_text((json.dumps(old) + "\n") * 3)
+    with pytest.raises(BuildError, match="none of the 3 packets") as error:
+        build(config(tmp_path, store_dir=store))
+    assert "SIEVE" in str(error.value)
+    assert not (tmp_path / "site" / "index.html").exists()  # nothing half-built published
+
+
+def test_a_failed_build_keeps_the_last_good_index(tmp_path: Path) -> None:
+    """The service reads the index: a build that stops must not leave it empty."""
+    from mondo_evidence_browser.build import BuildError
+
+    build(config(tmp_path))
+    index = tmp_path / "var" / "evidence.db"
+    good = index.read_bytes()
+    store = tmp_path / "old-store"
+    store.mkdir()
+    (store / "packets_000.jsonl").write_text('{"id": "pkt_1", "statement": {}}\n')
+    with pytest.raises(BuildError):
+        build(config(tmp_path, store_dir=store))
+    assert index.read_bytes() == good
+    assert [p.name for p in index.parent.iterdir()] == ["evidence.db"]  # no leftovers
+
+
 def test_a_gzipped_store_builds_the_same(tmp_path: Path, raw_packets: list[dict[str, Any]]) -> None:
     """mondo-ai publishes its store gzipped (packets_000.jsonl.gz)."""
     import gzip
