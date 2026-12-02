@@ -62,12 +62,18 @@ ruff. `just test-unit` and `just test-browser` run each half on its own.
   - one row per evidence line: d, s, q and c with their bases, w, independence
     cluster, whether the line counted, and why not.
 - **A stable URL per record:** `record.html?id=<record id>`. It works as a direct link
-  on GitHub Pages too. The record id is the packet id, which mondo-ai derives from
-  the statement itself (`pkt_` + the first 12 hex digits of
-  `sha256("{subject}|{predicate}|{object}")`), so Mondo can reference it.
+  on GitHub Pages too. The record id is mondo-ai's packet id (`mondoai:pkt/…`), so
+  Mondo can reference it; links to an id a record had in an older packet format still
+  open it.
+- **A record page that reads like the curators' mockup (#6):** the statement as a
+  sentence in words for its predicate ("“X” is an exact synonym of …", from
+  `StatementPredicate` in the schema), the verdict and score, and a **Supported by**
+  box per evidence line: the source, which way and how strongly, what the line says,
+  the source's record ⟷ the Mondo term, and what the source asserts. Everything else
+  in the packet is under each box's "Full evidence" or the folds below.
 - **A stable URL per Mondo term:** `term.html?id=MONDO:0003593` lists every evidence
-  record about that term, In Mondo and candidates, each with its score, sources and
-  review status, linking to its record page. Mondo, OLS or a Mondo browser can link
+  record about that term, by claim type, each with whether it is in Mondo, its score,
+  sources and review status, linking to its record page. Mondo, OLS or a Mondo browser can link
   to it. The term is the slot with `browser_role: term`; the index looks it up by value
   (`ix_term`), so a term with thousands of records still reads only a few pages. The
   Mondo id on record pages and in the list links here.

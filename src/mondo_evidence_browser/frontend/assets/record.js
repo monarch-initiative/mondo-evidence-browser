@@ -83,7 +83,7 @@ function layout(spec, record, covered, ctx) {
     .map(({ slot: s, value }) =>
       el(
         "section",
-        { class: `panel section-${s.section.toLowerCase().replace(/[^a-z0-9]+/g, "-")} ${s.section === "Evidence" ? "evidence" : ""}`.trim(), "data-slot": s.name },
+        { class: `panel section-${s.section.toLowerCase().replace(/[^a-z0-9]+/g, "-")} ${s.role === "evidence" ? "evidence" : ""}`.trim(), "data-slot": s.name },
         el("h2", {}, s.section),
         s.role === "evidence" && !isEmpty(components) ? evidenceMap(spec, components, ctx) : null,
         renderValue(spec, s, value, 0, ctx),

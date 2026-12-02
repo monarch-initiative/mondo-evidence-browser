@@ -25,8 +25,11 @@
 #                                 line under the heading), term / term_label (the record's
 #                                 Mondo term), source_name, source_id, source_term,
 #                                 source_term_label, via, mapping_predicate, confidence,
-#                                 source_assertion, direction, strength, items, anchor
-#                                 (an evidence line's id on the page); version (the
+#                                 source_predicate and source_assertion (what a source
+#                                 claims), direction, strength, items, line_summary (what
+#                                 a line says), anchor (an evidence line's id on the
+#                                 page); previous_ids (ids a record had in an older packet
+#                                 format); version (the
 #                                 record version a sign-off applies to); statement_text
 #                                 (the heading when the title template cannot be filled);
 #                                 evidence
@@ -40,11 +43,17 @@
 #   browser_labels: resources     values are resource ids, shown by their registry names
 #   browser_quick: "<v> <v>"      on a sign-off form field: these options get one-click
 #                                 buttons in the table (others are on the record page)
+#   browser_titles: "<Enum> <field>"  on a class-valued slot of the record: the record's
+#                                 heading is the browser_title of the <Enum> value named by
+#                                 this slot's <field> (e.g. a predicate's code), when it
+#                                 has one; else the class's browser_title
 #
 # Enum value annotations:
 #   browser_meaning: "{path} ..." on a sign-off option: what choosing it means, filled in
 #                                 from the record (paths must be table columns, so the
 #                                 list's quick buttons can fill it from a row)
+#   browser_title: "{path} ..."   on a value of a browser_titles enum: the heading template
+#                                 for records with that value
 #
 # Class annotations:
 #   browser_root: true            the class whose instances are the records
@@ -226,6 +235,7 @@ classes:
           browser_column: 3
           browser_field: label
           browser_filter: true
+          browser_titles: StatementPredicate code  # the heading, in words for the predicate
       object:
         annotations:
           browser_layout: hidden  # shown as the record's Value (object_label)
@@ -247,7 +257,7 @@ classes:
         annotations:
           browser_role: evidence
           browser_preview: 2
-          browser_section: Evidence
+          browser_section: Supported by  # the curators' wording (#6)
       has_evidence:
         title: Other evidence
         annotations:
@@ -585,6 +595,9 @@ classes:
         title: Strength
         annotations:
           browser_role: strength
+      description:
+        annotations:
+          browser_role: line_summary  # what the line says, under its source
       score_of_evidence_provided:
         title: Line strength (s)
         description: The line's strength, which enters the score as s.
@@ -595,6 +608,7 @@ classes:
 
   SourceSynonymView:
     is_a: SynonymStatement
+    title: Mapping  # the curators' word: the source's record, mapped to the Mondo term
     description: >-
       A source's own synonym, as evidence: the Mondo term and the source's record
       side by side, and what the source asserts.
@@ -622,11 +636,12 @@ classes:
           browser_role: source_assertion
       predicate:
         annotations:
-          browser_role: mapping_predicate
+          browser_role: source_predicate
           browser_field: label
 
   SourceMappingView:
     is_a: MappingStatement
+    title: Mapping
     description: A source's own mapping, as evidence (see SourceSynonymView).
     annotations:
       browser_overlay: true
@@ -635,11 +650,31 @@ classes:
 
   SourceSubclassView:
     is_a: SubclassStatement
+    title: Mapping
     description: A source's own subclass assertion, as evidence (see SourceSynonymView).
     annotations:
       browser_overlay: true
       browser_renderer: mapping
     slot_usage: *source_claim
+
+  SourceRecordView:
+    is_a: ExternalRecord
+    description: >-
+      A source's record, where a source's claim was found or what a lexical match is
+      about: shown by its source, id and label.
+    annotations:
+      browser_overlay: true
+    slot_usage:
+      type:
+        annotations:
+          browser_layout: hidden
+      resource:
+        title: Source
+        annotations:
+          browser_role: source_id
+      label:
+        annotations:
+          browser_role: source_term_label
 
 enums:
 
@@ -722,3 +757,34 @@ enums:
         title: Controversial
       deferred:
         title: Deferred
+
+  StatementPredicate:
+    description: >-
+      The statement predicates the browser can say in words: each value's browser_title
+      is the heading for records with that predicate (#6: the synonym first, as in the
+      curators' mockup).
+    permissible_values:
+      oboInOwl:hasExactSynonym:
+        annotations:
+          browser_title: "“{object_label}” is an exact synonym of {subject_label} ({statement.subject})"
+      oboInOwl:hasRelatedSynonym:
+        annotations:
+          browser_title: "“{object_label}” is a related synonym of {subject_label} ({statement.subject})"
+      oboInOwl:hasNarrowSynonym:
+        annotations:
+          browser_title: "“{object_label}” is a narrow synonym of {subject_label} ({statement.subject})"
+      oboInOwl:hasBroadSynonym:
+        annotations:
+          browser_title: "“{object_label}” is a broad synonym of {subject_label} ({statement.subject})"
+      rdfs:subClassOf:
+        annotations:
+          browser_title: "{subject_label} ({statement.subject}) is a subclass of {object_label} ({statement.object})"
+      skos:exactMatch:
+        annotations:
+          browser_title: "{subject_label} ({statement.subject}) is an exact match to {object_label} ({statement.object})"
+      skos:broadMatch:
+        annotations:
+          browser_title: "{subject_label} ({statement.subject}) has a broader match in {object_label} ({statement.object})"
+      skos:narrowMatch:
+        annotations:
+          browser_title: "{subject_label} ({statement.subject}) has a narrower match in {object_label} ({statement.object})"
