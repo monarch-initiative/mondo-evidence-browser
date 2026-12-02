@@ -3,6 +3,8 @@
 import json
 import re
 import sqlite3
+from pathlib import Path
+from typing import Any
 from urllib.parse import parse_qs, quote, urlparse
 
 import pytest
@@ -1245,3 +1247,75 @@ def test_clearing_the_search_box_shows_every_record_again(page: Page, site: Site
     expect(page.locator("body")).to_have_attribute("data-loading", "false")
     expect(count).to_contain_text(f"of {total} records")
     expect(box).to_have_value("")
+
+
+SHOWN = """() => {
+  const rec = document.querySelector('#record').cloneNode(true);
+  rec.querySelectorAll('.raw-record').forEach((e) => e.remove());
+  const quoted = [...rec.querySelectorAll('.raw-inline')].map((e) => e.textContent);
+  rec.querySelectorAll('.raw-inline').forEach((e) => e.remove());
+  const hover = [...rec.querySelectorAll('[title]')].map((e) => e.getAttribute('title'));
+  return { text: rec.textContent, hover: hover.join(' '), quoted };
+}"""
+
+
+def _leaves(node: object, path: str = "") -> list[tuple[str, object]]:
+    """Every scalar in a packet, with its path."""
+    if isinstance(node, dict):
+        return [leaf for k, v in node.items() for leaf in _leaves(v, f"{path}.{k}" if path else k)]
+    if isinstance(node, list):
+        return [leaf for v in node for leaf in _leaves(v, f"{path}[]")]
+    return [] if node is None or node == "" else [(path, node)]
+
+
+def _as_shown(value: object) -> set[str]:
+    """How the page writes a scalar: render.js's renderScalar and formatNumber."""
+    if isinstance(value, bool):
+        return {"yes" if value else "no"}
+    if isinstance(value, int | float):
+        return {str(int(value)) if float(value).is_integer() else f"{round(value, 3):g}"}
+    titles = {
+        o["title"] for options in SPEC["enums"].values() for o in options if o["value"] == value
+    }
+    return {str(value)} | titles
+
+
+FIXTURE_PACKETS = [
+    json.loads(line)
+    for line in (Path(__file__).parent.parent / "fixtures" / "packets_000.jsonl").open()
+]
+
+
+@pytest.mark.parametrize("packet", FIXTURE_PACKETS, ids=lambda p: p["id"])
+def test_every_data_element_is_on_the_record_page(
+    page: Page, site: Site, packet: dict[str, Any]
+) -> None:
+    """Nico (SPEC.md section 2): the UI shows every data element somewhere. Every value
+    in the packet is on its record page, outside the "Raw record" dump, and none as raw
+    JSON. A name shown for an id (a predicate's words, a source's name) keeps the id on
+    hover.
+
+    The one exception is the packet's top-level type: the record is typed as the
+    browser's subclass of it (BrowserRecord is_a EvidencePacket), which says nothing to
+    a curator."""
+    assert packet["type"] == "EvidencePacket"
+    page.goto(f"{site.url}/record.html?id={quote(packet['id'], safe='')}")
+    expect(page.locator("#record h1")).to_be_visible()
+    shown = page.evaluate(SHOWN)
+    assert shown["quoted"] == []
+    missing = [
+        (path, value)
+        for path, value in _leaves(packet)
+        if path != "type"
+        and not any(form in shown["text"] or form in shown["hover"] for form in _as_shown(value))
+    ]
+    assert missing == [], "\n".join(f"{p} = {v!r}" for p, v in missing)
+    # Predicates are shown as words; their codes too, where they belong (not only by
+    # chance elsewhere on the page, e.g. in the rules).
+    details = page.locator("#record details.fold", has_text="Record details")
+    expect(details).to_contain_text(packet["statement"]["predicate"]["code"])
+    boxes = page.locator("#record section.evidence section.line:not(.expert)")
+    for i, line in enumerate(packet["statement"]["has_evidence_lines"]):
+        for item in line["has_evidence_items"]:
+            if "predicate" in item:
+                expect(boxes.nth(i)).to_contain_text(item["predicate"]["code"])
