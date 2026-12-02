@@ -18,8 +18,9 @@ and proposals, word for word) and where each one stands.
 ```bash
 just install          # uv, npm (sql.js-httpvfs), Playwright's Chromium, pre-commit hooks
 cp .env.example .env  # then set ORCID_CLIENT_ID to enable login (see "ORCID client")
-just fetch-mondo      # the current Mondo release, for the two tabs
-just build            # index + static site from ../mondo-ai/packet_store_merged
+just fetch-mondo      # the current Mondo release, for checking what is in Mondo
+just fetch-packets    # mondo-ai's current packet store, into data/packet_store
+just build            # index + static site from data/packet_store
 just serve            # http://127.0.0.1:8000 (site + sign-off service)
 ```
 

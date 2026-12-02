@@ -17,9 +17,9 @@ app = typer.Typer(no_args_is_help=True, help="Mondo evidence browser.")
 
 @app.command()
 def build(
-    store: Annotated[Path, typer.Option(help="Directory with packets_*.jsonl")] = Path(
-        "../mondo-ai/packet_store_merged"
-    ),
+    store: Annotated[
+        Path, typer.Option(help="Packet store: packets_*.jsonl(.gz) (`just fetch-packets`)")
+    ] = Path("data/packet_store"),
     mondo: Annotated[Path, typer.Option(help="Mondo release (mondo.obo)")] = Path("data/mondo.obo"),
     config: Annotated[Path, typer.Option(help="Score rule and registries")] = Path("config"),
     index: Annotated[Path, typer.Option(help="SQLite index to write")] = Path("var/evidence.db"),
@@ -55,6 +55,9 @@ def build(
     """Build the index and the static site from a packet store and a Mondo release."""
     if not mondo.exists():
         typer.echo(f"No Mondo release at {mondo}. Run `just fetch-mondo` first.", err=True)
+        raise typer.Exit(1)
+    if not any(store.glob("packets_*.jsonl*")):
+        typer.echo(f"No packet store at {store}. Run `just fetch-packets` first.", err=True)
         raise typer.Exit(1)
     try:  # a data problem is reported as a message, not a traceback
         report = run_build(

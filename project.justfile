@@ -1,6 +1,7 @@
 ## Project recipes, imported by the main justfile.
 
-store := "../mondo-ai/packet_store_merged"
+store := "data/packet_store"
+packets_url := "https://raw.githubusercontent.com/semanticly-ai/mondo-ai/main/packet_store_merged"
 port := "8000"
 
 # Download the current Mondo release, used to split records into the two tabs
@@ -9,6 +10,20 @@ fetch-mondo:
     mkdir -p data
     curl -sSL --fail -o data/mondo.obo https://purl.obolibrary.org/obo/mondo.obo
     grep -m1 '^data-version:' data/mondo.obo
+
+# Download mondo-ai's current packet store (the one the live site is built from)
+[group('data')]
+fetch-packets:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    mkdir -p {{store}}
+    rm -f {{store}}/packets_*.jsonl {{store}}/packets_*.jsonl.gz
+    curl -sSL --fail -o {{store}}/manifest.json {{packets_url}}/manifest.json
+    curl -sSL --fail -o {{store}}/stats.md {{packets_url}}/stats.md
+    for file in $(python3 -c 'import json,sys; print(" ".join(f["filename"] for f in json.load(open(sys.argv[1]))["files"]))' {{store}}/manifest.json); do
+        curl -sSL --fail -o "{{store}}/$file" "{{packets_url}}/$file"
+    done
+    python3 -c 'import json,sys; m = json.load(open(sys.argv[1])); print("{:,} packets in {} file(s)".format(m["total_packets"], len(m["files"])))' {{store}}/manifest.json
 
 # Build the index and the static site; the local service serves it (same origin)
 [group('build')]
