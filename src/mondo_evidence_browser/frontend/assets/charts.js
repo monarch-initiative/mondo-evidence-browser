@@ -2,10 +2,18 @@
 // line for the maths, and a map of where the evidence comes from. Like the rest of the
 // front end they know no slot by name: they read slots by browser_role (see the schema).
 
-import { el, getPath, isEmpty, renderExplainer, renderScalar, slotAtPath } from "./render.js";
+import { el, enumEntry, getPath, isEmpty, renderExplainer, renderScalar, slotAtPath } from "./render.js";
 
 function roleOf(cls, role) {
   return cls?.slots.find((s) => s.role === role)?.name;
+}
+
+// A role's value as a reader sees it: an enum value by its title ("concordance" reads
+// "Mapping"), anything else as it is.
+function shown(spec, cls, role, value) {
+  const slot = cls?.slots.find((s) => s.role === role);
+  const entry = slot?.enum ? enumEntry(spec, slot.enum, value) : null;
+  return entry?.title ?? value;
 }
 
 // A reader of an object's slots by role: at("weight") -> the weight slot's value.
@@ -134,7 +142,7 @@ export function contributionChart(spec, className, score) {
     return {
       id: line("line"),
       source: line("source"),
-      kind: line("kind"),
+      kind: shown(spec, componentCls, "kind", line("kind")),
       value: k * (line("weight") || 0),
       counted,
       reason: line("reason"),
@@ -205,7 +213,7 @@ export function evidenceMap(spec, components, ctx) {
     return {
       id: at("line"),
       source: at("source"),
-      kind: at("kind"),
+      kind: shown(spec, cls, "kind", at("kind")),
       cluster: at("cluster") ?? at("source"),
       direction: at("direction"),
       counted: at("counted") !== false,

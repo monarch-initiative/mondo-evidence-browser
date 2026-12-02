@@ -192,6 +192,34 @@ function linkOrText(spec, value, kind = "curie") {
   return isEmpty(value) ? null : renderScalar(spec, kind, value, { format: "curie" });
 }
 
+// The arrow between a source's term and the Mondo term, saying how the packet resolved
+// one to the other: the step's predicate (by its label: "exact match") and the mapping
+// set it comes from (by file name, linked).
+function mappingLink(spec, cls, item) {
+  const stepSlot = (role) => {
+    for (const c of Object.values(spec.classes)) {
+      const slot = c.slots.find((s) => s.role === role);
+      if (slot) return slot;
+    }
+    return null;
+  };
+  const predicate = deepValueWithRole(spec, cls, item, "mapping_predicate");
+  const labels = stepSlot("mapping_predicate")?.labels;
+  const how = isEmpty(predicate) ? null : spec.labels?.[labels]?.[predicate] || predicate;
+  const via = deepValueWithRole(spec, cls, item, "via");
+  const file = isEmpty(via) ? null : String(via).replace(/\/+$/, "").split("/").pop();
+  const words = [how || "mapped to", file ? `(${file})` : null].filter(Boolean).join(" ");
+  return el(
+    "span",
+    { class: "mapping-link", "aria-label": words },
+    how ? el("span", { class: "mapping-how" }, how) : null,
+    el("span", { class: "mapping-arrow", "aria-hidden": "true" }, "⟷"),
+    file
+      ? el("a", { class: "mapping-via", href: String(via), rel: "noopener", target: "_blank", title: String(via) }, file)
+      : null,
+  );
+}
+
 function term(spec, id, label, origin) {
   return el(
     "div",
@@ -214,28 +242,32 @@ const RENDERERS = {
     const source = role("source_name") || spec.labels?.resources?.[sourceId] || sourceId || "Another source";
     const predicate = role("source_predicate");
     const assertion = role("source_assertion");
-    // Inside an evidence line's box the line names the source and folds the rest.
+    // Inside an evidence line's box the line names the source and the kind of evidence,
+    // and folds the rest.
     const inLine = Boolean(ctx?.inLine);
     const rest = inLine ? null : restOf(spec, className, item, depth, ctx);
+    const claim = isEmpty(assertion) ? null : [predicate, assertion].filter((x) => !isEmpty(x)).join(": ");
+    // Drawn as the argument the curators' mockup makes (#6): the source's term maps to the
+    // Mondo term (⟷), and what the source says hangs off its own term, joined by a line.
     return el(
       "article",
       { class: "mapping", "data-class": className },
-      el(
-        "header",
-        {},
-        el("span", { class: "kind" }, cls.title || className),
-        inLine ? null : el("span", { class: "source" }, source),
-      ),
+      inLine
+        ? null
+        : el("header", {}, el("span", { class: "kind" }, cls.title || className), el("span", { class: "source" }, source)),
       el(
         "div",
         { class: "mapping-pair" },
-        term(spec, role("source_term"), role("source_term_label"), source),
-        el("span", { class: "mapping-link", "aria-label": "mapped to" }, "⟷"),
+        el(
+          "div",
+          { class: "source-side" },
+          term(spec, role("source_term"), role("source_term_label"), source),
+          claim ? el("span", { class: "connector", "aria-hidden": "true" }) : null,
+          claim ? el("p", { class: "assertion" }, claim) : null,
+        ),
+        mappingLink(spec, cls, item),
         term(spec, ctx?.term, ctx?.termLabel, "Mondo"),
       ),
-      isEmpty(assertion)
-        ? null
-        : el("p", { class: "assertion" }, [predicate, assertion].filter((x) => !isEmpty(x)).join(": ")),
       rest ? fullEvidence(rest) : null,
     );
   },
@@ -258,6 +290,8 @@ const RENDERERS = {
     // details go in one fold.
     const classOf = (item) => resolveClass(spec, itemsSlot.class, item);
     const carded = items.filter((item) => spec.classes[classOf(item)]?.renderer);
+    // The kind of evidence, from the carded items' classes (e.g. "Mapping").
+    const kinds = [...new Set(carded.map((item) => spec.classes[classOf(item)]?.title).filter(Boolean))];
     const folded = [
       ...items.map((item) =>
         spec.classes[classOf(item)]?.renderer
@@ -273,11 +307,12 @@ const RENDERERS = {
         "p",
         { class: `line-head dir-${String(direction || "").toLowerCase()}` },
         source ? el("span", { class: "line-source" }, source) : null,
+        kinds.map((kind) => el("span", { class: "kind" }, kind)),
         direction ? el("span", { class: "dir" }, String(direction)) : null,
         strength ? el("span", { class: "strength" }, `${strength} evidence`) : null,
       ),
-      isEmpty(summary) ? null : el("p", { class: "line-summary" }, String(summary)),
       carded.map((item) => rendered(spec, classOf(item), item, depth + 1, inLine)),
+      isEmpty(summary) ? null : el("p", { class: "line-summary" }, String(summary)),
       fullEvidence(folded),
     );
   },

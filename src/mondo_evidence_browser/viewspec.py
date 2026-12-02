@@ -174,6 +174,19 @@ class _Builder:
                     out.setdefault(role, where)
         return out
 
+    def enum_labels(self) -> dict[str, dict[str, str]]:
+        """Titles of the enums that slots name in browser_labels, by value."""
+        named = {
+            str(ann["browser_labels"])
+            for cls in self.sv.all_classes()
+            for slot in self.sv.class_induced_slots(cls)
+            if "browser_labels" in (ann := _annotations(slot, SLOT_ANNOTATIONS))
+        }
+        return {
+            enum: {v["value"]: v["title"] for v in _enum_values(self.sv, enum)}
+            for enum in sorted(named & self.enums)
+        }
+
     def annotated(
         self, cls: str, key: str, path: list[str], seen: tuple[str, ...]
     ) -> tuple[SlotDefinition, list[str]] | None:
@@ -491,6 +504,7 @@ def build_view_spec(schema_path: Path = SCHEMA_PATH) -> dict[str, Any]:
         "key": keys[0],
         "title_template": _annotations(sv.get_class(root), CLASS_ANNOTATIONS).get("browser_title"),
         "title_templates": builder.title_templates(root),
+        "labels": builder.enum_labels(),
         "tabs": {"slot": tab.name, "values": _enum_values(sv, tab.range)} if tab else None,
         "columns": columns,
         "preview": sorted(builder.previews(root, [], (root,)), key=lambda p: p["order"]),

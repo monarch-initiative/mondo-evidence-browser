@@ -55,10 +55,15 @@ def test_build_writes_a_complete_static_site(tmp_path: Path) -> None:
     db_url = json.loads((site / "config.json").read_text())["db"]["url"]
     assert (site / db_url).is_file()
     published = json.loads((site / "view-spec.json").read_text())
-    published.pop("labels")  # added by the build from the registries
+    labels = published.pop("labels")
+    # The schema's enum labels, plus source names the build takes from the packets.
+    assert set(labels) == {*build_view_spec()["labels"], "resources"}
+    assert labels["StatementPredicate"]["skos:exactMatch"] == "exact match"
     published.pop("score_bands")  # added by the build from the score rule
     published.pop("links")  # added by the build from config/links.yaml
-    assert published == build_view_spec()
+    expected = build_view_spec()
+    expected.pop("labels")
+    assert published == expected
 
 
 def test_assets_are_versioned_by_content(tmp_path: Path) -> None:

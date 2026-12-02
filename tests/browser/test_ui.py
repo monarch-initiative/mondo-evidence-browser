@@ -6,7 +6,7 @@ import sqlite3
 from urllib.parse import parse_qs, quote, urlparse
 
 import pytest
-from playwright.sync_api import Page, Route, expect
+from playwright.sync_api import Locator, Page, Route, expect
 
 from mondo_evidence_browser.viewspec import build_view_spec
 from tests.browser.conftest import Site
@@ -167,32 +167,65 @@ def test_the_heading_says_the_statement_in_words_for_its_predicate(
 
 
 def test_the_evidence_reads_as_supported_by_boxes(page: Page, site: Site) -> None:
-    """#6 (slide 1): one box per source: the source's record ⟷ the Mondo term, and what
-    the source asserts; everything else one click away."""
+    """#6 (slide 1): one box per source, drawn as the argument it makes: the source's term
+    maps to the Mondo term (⟷), and the synonym hangs off the source's term, so it should
+    hold for the Mondo term too. Everything else is one click away."""
+    page.set_viewport_size({"width": 1300, "height": 900})
     page.goto(f"{site.url}/record.html?id={PACKET}")
     section = page.locator("#record section.evidence")
     expect(section.locator("h2")).to_have_text("Supported by")
     boxes = section.locator("section.line")
     expect(boxes).to_have_count(2)
     omim = boxes.filter(has_text="OMIM carries the synonym")
+    # One header row: the source, the kind of evidence, which way and how strongly.
     head = omim.locator(".line-head")
-    expect(head).to_contain_text("OMIM")
-    expect(head).to_contain_text("supports")
-    card = omim.locator("article.mapping")
-    expect(card.locator("header")).to_contain_text("Mapping")
-    pair = card.locator(".mapping-pair")
-    expect(pair).to_contain_text("arginase deficiency")  # the Mondo term
-    expect(pair).to_contain_text("argininemia")  # OMIM's own name for its record
-    expect(pair.get_by_role("link", name="OMIM:207800")).to_be_visible()
-    expect(card.locator(".assertion")).to_have_text("has exact synonym: hyperargininemia")
-    expect(card.locator("header")).not_to_contain_text("OMIM")  # the box's head says it
-    # The rest (resolution chain, releases, rule) is in one fold per box, but there.
+    for text in ("OMIM", "Mapping", "supports", "strong evidence"):
+        expect(head).to_contain_text(re.compile(text, re.IGNORECASE))
+    assert head.evaluate("h => h.getBoundingClientRect().height") < 40  # one row
+    pair = omim.locator(".mapping-pair")
+    source = pair.locator(".source-side")
+    expect(source.locator(".term")).to_contain_text("argininemia")  # OMIM's own name
+    expect(source.get_by_role("link", name="OMIM:207800")).to_be_visible()
+    # The synonym belongs to the source's term: under it, joined by a line.
+    expect(source.locator(".connector")).to_be_visible()
+    synonym = source.locator(".assertion")
+    expect(synonym).to_have_text("has exact synonym: hyperargininemia")
+    mondo = pair.locator(":scope > .term")
+    expect(mondo).to_contain_text("arginase deficiency")
+    # The arrow says how the packet maps the source's term to Mondo: the step's
+    # predicate and the mapping set it comes from (Mondo's own file).
+    arrow = pair.locator(".mapping-link")
+    expect(arrow).to_contain_text("exact match")
+    expect(arrow.get_by_role("link", name="mondo.sssom.tsv")).to_have_attribute(
+        "href", "http://purl.obolibrary.org/obo/mondo/mappings/mondo.sssom.tsv"
+    )
+
+    def box(locator: Locator) -> dict[str, float]:
+        return dict(locator.evaluate("e => e.getBoundingClientRect().toJSON()"))
+
+    term, below, other = box(source.locator(".term")), box(synonym), box(mondo)
+    assert below["top"] > term["bottom"]  # under the source's term
+    assert below["right"] <= other["left"]  # on the source's side of the arrow
+    assert other["left"] > term["right"]  # the Mondo term across the arrow
+    # What the line says, and the rest (resolution chain, releases, rule) folded.
+    expect(omim.locator(".line-summary")).to_have_text(
+        "OMIM carries the synonym on a record Mondo maps exactly to this term."
+    )
     more = omim.locator("details.more")
     expect(more).to_have_count(1)
     expect(more.locator("summary")).to_have_text("Full evidence")
-    expect(omim.get_by_text("mondo.sssom.tsv")).to_be_hidden()
+    expect(omim.get_by_text("normalization_curated")).to_be_hidden()  # the step's quality
     more.locator("summary").click()
-    expect(omim.get_by_text("mondo.sssom.tsv").first).to_be_visible()
+    expect(omim.get_by_text("normalization_curated")).to_be_visible()
+
+
+def test_the_map_and_the_boxes_name_the_evidence_alike(page: Page, site: Site) -> None:
+    """A source's evidence is "Mapping" on the map, in its box and in the score table."""
+    page.goto(f"{site.url}/record.html?id={MAPPING}")
+    graph = page.locator("#record figure.evidence-map")
+    expect(graph.locator(".map-kind").filter(has_text="Mapping")).to_have_count(2)
+    expect(graph.locator(".map-kind").filter(has_text="Computed match")).to_have_count(1)
+    expect(graph).not_to_contain_text("concordance", ignore_case=True)
 
 
 def test_a_lexical_match_gets_its_own_box(page: Page, site: Site) -> None:
