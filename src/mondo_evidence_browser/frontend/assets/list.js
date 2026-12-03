@@ -104,15 +104,16 @@ function matchExpression(state, meta) {
 
 // Counts never read rows: per-combination counts were stored at build time, and a
 // search is counted by the search index alone.
+function filteredCount(state, meta) {
+  const columns = meta.filter_columns || [];
+  const wanted = columns.map((name) => state.filters[name] ?? null);
+  return (meta.filter_combos?.[state.tab ?? ""] || [])
+    .filter(([values]) => wanted.every((w, i) => w === null || values[i] === w))
+    .reduce((total, [, n]) => total + n, 0);
+}
+
 async function countRows(db, spec, state, meta) {
-  const tab = state.tab ?? "";
-  if (!state.q) {
-    const columns = meta.filter_columns || [];
-    const wanted = columns.map((name) => state.filters[name] ?? null);
-    return (meta.filter_combos?.[tab] || [])
-      .filter(([values]) => wanted.every((w, i) => w === null || values[i] === w))
-      .reduce((total, [, n]) => total + n, 0);
-  }
+  if (!state.q) return filteredCount(state, meta);
   const match = matchExpression(state, meta);
   if (match === null) return 0;
   const [row] = await db.query("SELECT count(*) AS n FROM search WHERE search MATCH ?", [match]);
@@ -136,24 +137,28 @@ function isFiltered(state) {
   return Boolean(state.q) || Object.keys(state.filters).length > 0;
 }
 
-// Share of the tab the filters keep, from the counts stored at build time.
-function filterShare(state, meta) {
-  const tab = state.tab ?? "";
-  const total = meta.tab_counts?.[tab] ?? 0;
-  if (!total) return 0;
-  const counts = Object.entries(state.filters).map(
-    ([name, value]) => meta.filter_values?.[tab]?.[name]?.[value] ?? 0,
-  );
-  return Math.min(...counts) / total;
+// The filter that keeps the fewest rows of the tab, and how many, from the counts
+// stored at build time.
+function rarestFilter(state, meta) {
+  const values = meta.filter_values?.[state.tab ?? ""] || {};
+  const counts = Object.entries(state.filters).map(([name, value]) => ({ name, count: values[name]?.[value] ?? 0 }));
+  return counts.reduce((rarest, c) => (rarest && rarest.count <= c.count ? rarest : c), null);
 }
 
-// For a common filter value, walk the sort rank's index and stop after a page of
-// matches; for a rare one, let SQLite take the filter's index and sort the few rows.
-const COMMON_FILTER_SHARE = 0.05;
-
+// A filtered page in another column's order is read one of two ways, whichever reads
+// fewer rows (each a separate read, since neither order follows the rows' storage):
+// - walk the sort rank's index, testing each row, until a page of matches: about
+//   PAGE_SIZE × tab / matches rows;
+// - read every row of the rarest filter value through its index, then sort them.
+// The index is named either way: left to itself, SQLite's choice depends on the index's
+// statistics, and on the full index it walked a whole tab for a rare filter (~20 s live).
 function rankSource(state, meta, rankIndex) {
-  const common = !state.q && Object.keys(state.filters).length && filterShare(state, meta) >= COMMON_FILTER_SHARE;
-  return common && rankIndex ? `records INDEXED BY ${ident(rankIndex)}` : "records";
+  const rarest = state.q ? null : rarestFilter(state, meta);
+  if (!rarest) return "records";
+  const matches = filteredCount(state, meta);
+  const walk = matches ? (PAGE_SIZE * (meta.tab_counts?.[state.tab ?? ""] ?? 0)) / matches : Infinity;
+  const index = rarest.count < walk ? meta.filter_indexes?.[rarest.name] : rankIndex;
+  return index ? `records INDEXED BY ${ident(index)}` : "records";
 }
 
 // Sorting a search by another column means reading each match's row, so it is only

@@ -3,6 +3,7 @@
 import json
 import re
 import sqlite3
+from typing import Any
 from urllib.parse import parse_qs, quote, urlparse
 
 import pytest
@@ -598,6 +599,67 @@ def test_next_and_previous_continue_from_the_page_shown(page: Page, big_site: Si
     expect(page).to_have_url(re.compile(r"page=2"))
     expect(page.locator("body")).to_have_attribute("data-loading", "false")
     assert _row_keys(page) == _expected(big_site, order, 50, where)
+
+
+# Records each query the list sends to the database, with its parameters.
+RECORD_QUERIES = """
+(() => {
+  window.__queries = [];
+  let handle;
+  Object.defineProperty(window, "__meb", {
+    configurable: true,
+    get: () => handle,
+    set: (h) => {
+      const query = h.query;
+      h.query = (sql, params = []) => {
+        window.__queries.push([sql, params]);
+        return query(sql, params);
+      };
+      handle = h;
+    },
+  });
+})();
+"""
+
+
+def _plans(site: Site, queries: list[list[Any]]) -> list[str]:
+    """SQLite's plan for each query, on the same index file the page reads."""
+    conn = sqlite3.connect(site.root / "evidence.db")
+    return [
+        " / ".join(row[3] for row in conn.execute(f"EXPLAIN QUERY PLAN {sql}", params))
+        for sql, params in queries
+    ]
+
+
+def test_a_rare_filter_sorted_by_another_column_reads_only_its_rows(
+    page: Page, big_site: Site
+) -> None:
+    """A filter value few records have, sorted by a column other than the default, is
+    read through the filter's index (its few rows, then sorted), never by walking the
+    whole tab in the sort order to test each row: that read every synonym record and
+    took ~20 s on the live site. The list names the index: left to itself, SQLite's
+    choice depends on the index's statistics, and on the full index it walked the tab."""
+    label = "has broad synonym"
+    where = f"AND statement__predicate__label = '{label}'"
+    order = "subject_label ASC, rowid ASC"
+    expected = _expected(big_site, order, 0, where)
+    synonyms = big_site.meta["tab_counts"]["C003"]
+    rare = big_site.meta["filter_values"]["C003"]["statement__predicate__label"][label]
+    assert rare == len(expected) == 50
+    assert rare < 50 * synonyms / rare  # fewer rows than walking the sort (see rankSource)
+    page.add_init_script(RECORD_QUERIES)
+    query = f"?tab=C003&statement__predicate__label={quote(label)}&sort=subject_label&dir=asc"
+    _open_list(page, big_site, query)
+    expect(page.locator("body")).to_have_attribute("data-loading", "false")
+    assert _row_keys(page) == expected
+    queries = page.evaluate("window.__queries")
+    pages = [q for q in queries if "FROM records" in q[0] and "__rank" in q[0]]
+    assert pages, queries
+    index = big_site.meta["filter_indexes"]["statement__predicate__label"]
+    for sql, _ in pages:
+        assert f'INDEXED BY "{index}"' in sql, sql
+    for plan in _plans(big_site, pages):
+        assert index in plan, plan
 
 
 def _fts_keys(site: Site, match: str, order: str = "rowid") -> list[str]:
