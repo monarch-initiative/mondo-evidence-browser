@@ -48,9 +48,17 @@ ruff. `just test-unit` and `just test-browser` run each half on its own.
   - For every sortable column the index stores each row's rank within its tab, with
     its own index. Any page of any sort order is a range read of that index, whatever
     its depth, and a direct link to page 10,000 costs the same as page 1.
-  - Filtered views continue from the page shown. For a common filter value the browser
-    walks the rank index; for a rare one it sorts the few matching rows. The counts it
-    decides with are stored at build time.
+  - Each filter option shows how many records it would show, within the other filters
+    chosen, from per-combination counts stored at build time (none with a search,
+    which those counts can't include).
+  - Filtered views continue from the page shown. In another column's order, the
+    browser either walks the rank index until it has a page of matches (a common
+    filter value) or reads the rarest value's few rows through its filter index and
+    sorts them, whichever reads fewer rows. It decides from counts stored at build
+    time and names the index in the query, since SQLite's own choice depends on the
+    index's statistics. On the 109,541-record index, a rare value sorted by term (34
+    broad synonyms) reads 60 KB in 10 requests; leaving it to SQLite read 11.6 MB in
+    2,566.
   - The browser fetches only the database pages it needs. Tested on a 6,900-record
     index: opening page 100 directly reads under 10% of the file, and loading,
     re-sorting and paging under 20%.
@@ -162,6 +170,7 @@ a local server.
 | Open page 3,597 by link | 44 KB | 12 |
 | Common filter, then Next twice | 80 KB | 15 |
 | Two filters at once | 192 KB | 43 |
+| Rare filter, sorted by another column (109,541-record index) | 60 KB | 10 |
 | Search a rare word | 244 KB | 53 |
 | Search a common word ("syndrome") | 3.8 MB | 85 |
 | Open a record by link | 52 KB | 10 |
