@@ -746,3 +746,34 @@ th button.info:hover, th button.info[aria-expanded="true"] { color: var(--ink); 
 .expert-rationale {
   margin: 0; padding: 6px 12px; border-left: 3px solid var(--line-strong); color: var(--ink-2);
 }
+
+/* Votes on each part of a support (#45): one row per part, the tally, the buttons. */
+.support-votes {
+  display: grid; gap: 6px; margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--line);
+}
+.vote-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; align-items: center;
+}
+.vote-about { margin: 0; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; }
+.vote-aspect { font-weight: 600; font-size: 0.9rem; }
+.vote-quote { color: var(--muted); font-size: 0.85rem; overflow-wrap: anywhere; }
+.vote-statement { font-size: 0.9rem; overflow-wrap: anywhere; }
+.vote-buttons { display: flex; gap: 6px; align-items: center; grid-row: span 2; }
+.vote-tally { color: var(--muted); font-size: 0.85rem; }
+.vote-notes { grid-column: 1 / -1; margin: 0; padding-left: 16px; font-size: 0.85rem; color: var(--ink-2); }
+.vote-notes:empty, .vote-note-form:empty { display: none; }
+.vote-who { font-weight: 600; }
+.vote-note-form { grid-column: 1 / -1; display: flex; gap: 8px; align-items: flex-start; }
+.vote-note-form textarea { flex: 1; min-width: 0; font: inherit; }
+button.vote {
+  font: inherit; font-size: 0.85rem; padding: 3px 10px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--line-strong); background: transparent; color: var(--ink-2);
+}
+button.vote-supports[aria-pressed="true"] { background: var(--pos-soft); border-color: var(--pos); color: var(--pos); }
+button.vote-disputes[aria-pressed="true"] { background: var(--neg-soft); border-color: var(--neg); color: var(--neg); }
+@media (max-width: 560px) {
+  .vote-row { grid-template-columns: minmax(0, 1fr); }
+  .vote-buttons { grid-row: auto; }
+}
+.vote-note-form .link { font-size: 0.85rem; }
+.vote-error { grid-column: 1 / -1; margin: 0; font-size: 0.85rem; color: var(--neg); }

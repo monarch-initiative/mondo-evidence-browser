@@ -41,8 +41,30 @@ def shard_of(key: str) -> str:
     return hashlib.sha256(key.encode()).hexdigest()[:SHARD_WIDTH]
 
 
+def evidence_items(record: Mapping[str, Any]) -> dict[str, str]:
+    """The evidence items of a record's lines, by id, with their types: what a vote on a
+    support (#45) can be about. A lookup entry carries them; a full record has them in
+    its evidence lines.
+
+    >>> line = {"has_evidence_items": [{"id": "pc/1", "type": "SynonymStatement"}]}
+    >>> evidence_items({"statement": {"has_evidence_lines": [line]}})
+    {'pc/1': 'SynonymStatement'}
+    >>> evidence_items({"evidence_items": {"pc/1": "SynonymStatement"}})
+    {'pc/1': 'SynonymStatement'}
+    """
+    if "evidence_items" in record:
+        return dict(record["evidence_items"])
+    lines = (record.get("statement") or {}).get("has_evidence_lines") or []
+    return {
+        str(item["id"]): str(item.get("type"))
+        for line in lines
+        for item in line.get("has_evidence_items") or []
+        if item.get("id")
+    }
+
+
 def lookup_entry(record: Mapping[str, Any]) -> dict[str, Any]:
-    """The fields of a record a sign-off needs, in the record's own shape."""
+    """The fields of a record a sign-off or a vote needs, in the record's own shape."""
     score = record.get("inclusion_score") or {}
     statement = record.get("statement") or {}
     return {
@@ -54,6 +76,7 @@ def lookup_entry(record: Mapping[str, Any]) -> dict[str, Any]:
             **{k: statement[k] for k in ("id", "subject", "object") if k in statement},
             "predicate": {"code": (statement.get("predicate") or {}).get("code")},
         },
+        "evidence_items": evidence_items(record),
     }
 
 

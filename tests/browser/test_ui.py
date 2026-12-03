@@ -789,6 +789,91 @@ def _sign_via_api(
     return decision
 
 
+OMIM_CLAIM = "mondoai:pc/ff0cac646ed8"  # OMIM's synonym claim in PACKET
+
+
+def _vote_via_api(
+    site: Site, record_id: str, item: str, aspect: str, vote: str, token: str, note: str = ""
+) -> None:
+    """Another curator's vote on one part of a support (#45), made through the service."""
+    import httpx
+
+    record = httpx.get(f"{site.url}/api/records/{record_id}").json()["record"]
+    response = httpx.post(
+        f"{site.url}/api/records/{record_id}/votes",
+        json={
+            "seen_version": record["record_version"],
+            "seen_rule_version": record["inclusion_score"]["rule_version"],
+            "item": item,
+            "aspect": aspect,
+            "values": {"vote": vote, **({"note": note} if note else {})},
+        },
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert response.status_code == 201, response.text
+
+
+def test_curators_agree_or_disagree_with_each_part_of_a_support(page: Page, site: Site) -> None:
+    """#45 (slide 3): 👍 / 👎 on the mapping and on what the source asserts, in each box,
+    with a tally, an optional note, and no effect on the record's review."""
+    sandbox = id_token(sub="0009-0001-1754-9409", given_name="Sandbox", family_name="Curator")
+    note = "OMIM's synonym is broad, not exact."
+    _vote_via_api(site, PACKET, OMIM_CLAIM, "assertion", "disagree", sandbox, note)
+    _logged_in(page)
+    page.goto(f"{site.url}/record.html?id={PACKET_Q}")
+    box = page.locator(f"#record [data-item='{OMIM_CLAIM}']")
+    mapping = box.locator(".vote-row[data-aspect=mapping]")
+    assertion = box.locator(".vote-row[data-aspect=assertion]")
+    # Each part is a plain statement naming both terms, to agree or disagree with.
+    expect(mapping.locator(".vote-statement")).to_have_text(
+        "OMIM:207800 (argininemia) is an exact match for MONDO:0008814 (arginase deficiency)."
+    )
+    expect(assertion.locator(".vote-statement")).to_have_text(
+        "OMIM says argininemia has exact synonym “hyperargininemia”."
+    )
+    # What the line says comes before the statements.
+    summary = box.locator("xpath=ancestor::section[contains(@class, 'line')]").locator(
+        ".line-summary"
+    )
+    assert summary.evaluate(
+        "(s, q) => !!(s.compareDocumentPosition(q) & Node.DOCUMENT_POSITION_FOLLOWING)",
+        mapping.element_handle(),
+    )
+    expect(assertion.locator(".vote-tally")).to_have_text("1 disagrees")
+    expect(assertion).to_contain_text(note)
+    expect(assertion).to_contain_text("Sandbox Curator")
+    expect(mapping.locator(".vote-tally")).to_have_text("No votes yet")
+    reviews = page.locator("#history li.decision").count()
+
+    mapping.get_by_role("button", name="Agree", exact=True).click()
+    expect(mapping.locator(".vote-tally")).to_have_text("1 agrees")
+    expect(mapping.get_by_role("button", name="Agree", exact=True)).to_have_attribute(
+        "aria-pressed", "true"
+    )
+    # A note can follow the click: it is saved as the curator's vote, with the note.
+    mapping.get_by_role("button", name="Add a note").click()
+    mapping.locator("textarea").fill("OMIM maps it exactly.")
+    mapping.get_by_role("button", name="Save note").click()
+    expect(mapping).to_contain_text("OMIM maps it exactly.")
+    expect(mapping.locator(".vote-tally")).to_have_text("1 agrees")
+    # Changing your mind replaces your vote; others' votes stand.
+    assertion.get_by_role("button", name="Agree", exact=True).click()
+    expect(assertion.locator(".vote-tally")).to_have_text("1 agrees, 1 disagrees")
+    expect(assertion.get_by_role("button", name="Disagree", exact=True)).to_have_attribute(
+        "aria-pressed", "false"
+    )
+    # Votes are not reviews of the statement.
+    expect(page.locator("#history li.decision")).to_have_count(reviews)
+
+
+def test_visitors_see_the_votes_but_cannot_vote(page: Page, site: Site) -> None:
+    page.goto(f"{site.url}/record.html?id={PACKET_Q}")
+    rows = page.locator(f"#record [data-item='{OMIM_CLAIM}'] .vote-row")
+    expect(rows).to_have_count(2)
+    expect(rows.locator(".vote-tally").first).to_be_visible()
+    expect(rows.get_by_role("button")).to_have_count(0)
+
+
 def test_curators_reviews_show_as_expert_support(page: Page, site: Site) -> None:
     """#43 (slide 1): a curator's current Agree is "expert knowledge" support, with their
     ORCID; a Disagree disputes. They are not in the score, which is mondo-ai's."""

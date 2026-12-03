@@ -106,6 +106,16 @@ ruff. `just test-unit` and `just test-browser` run each half on its own.
     "Expert knowledge" box (supporting or disputing), with their ORCID and rationale.
     It is not counted in the score, which stays mondo-ai's, from the packet. Which
     outcomes count, and which way, is `browser_support` on the `Outcome` values.
+  - Curators can also agree or disagree with one part of one support (#45): each
+    "Supported by" box states the mapping ("OMIM:306900 (hemophilia B) is an exact
+    match for MONDO:0010604 (hemophilia B).") and what the source asserts, each with
+    👍 Agree / 👎 Disagree, a tally ("1 agrees, 1 disagrees"), who
+    voted which way, and an optional note.
+    A vote is kept with the sign-offs, with the record version and rule it was given
+    on, but it is not a sign-off: it leaves the record's status and the score alone.
+    Each curator has one current vote per part. The parts come from the schema:
+    `browser_votes` on the claim classes, the `SupportAspect` values (each with its
+    `browser_statement`), and the `SupportVote` form.
   - Curators working in parallel see each other's decisions straight away, without
     waiting for a rebuild:
     - the list shows the up-to-date status of records signed off since the build
@@ -239,7 +249,7 @@ wrong data.
 
 | When this changes… | …change only | What guards it |
 |---|---|---|
-| What is shown: columns, sort, filters, tabs, row preview, form, labels, explanations | [`schema/browser.yaml`](src/mondo_evidence_browser/schema/browser.yaml) annotations | Mistakes fail the build; the CI schema-swap test rebuilds with a modified schema |
+| What is shown: columns, sort, filters, tabs, row preview, form, votes on supports, labels, explanations | [`schema/browser.yaml`](src/mondo_evidence_browser/schema/browser.yaml) annotations | Mistakes fail the build; the CI schema-swap test rebuilds with a modified schema |
 | The upstream evidence schema | `just vendor-schema`, then fix what the build names | A renamed or removed slot that `browser.yaml` refines fails the build |
 | The source packet format | one adapter in [`adapters.py`](src/mondo_evidence_browser/adapters.py) | Unrecognised packets are counted and reported |
 | Score numbers: strengths, priors, k, floor, source quality | upstream: mondo-ai's aggregation rules, frozen in each packet's `reference_snapshot` | The build recomputes every score from its packet and refuses one that does not match; sign-offs record the rule version, so older ones become "signed off on an older version" |

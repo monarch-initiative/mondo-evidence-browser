@@ -68,7 +68,8 @@ def test_lookup_entry_keeps_only_what_a_sign_off_needs(built: Path) -> None:
     record = EvidenceIndex(built / "evidence.db").get(PACKET)
     assert record is not None
     entry = lookup_entry(record)
-    assert set(entry) == {"id", "record_version", "inclusion_score", "statement"}
+    assert set(entry) == {"id", "record_version", "inclusion_score", "statement", "evidence_items"}
+    assert entry["evidence_items"]["mondoai:pc/ff0cac646ed8"] == "SynonymStatement"  # #45
     assert set(entry["inclusion_score"]) <= {"value", "band", "rule_id", "rule_version"}
     assert entry["statement"]["predicate"] == {"code": "oboInOwl:hasExactSynonym"}
     assert "has_evidence_lines" not in entry["statement"]  # the evidence stays in the index

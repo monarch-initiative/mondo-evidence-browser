@@ -249,9 +249,31 @@ const RENDERERS = {
     const claim = isEmpty(assertion) ? null : [predicate, assertion].filter((x) => !isEmpty(x)).join(": ");
     // Drawn as the argument the curators' mockup makes (#6): the source's term maps to the
     // Mondo term (⟷), and what the source says hangs off its own term, joined by a line.
+    // What each part a curator can vote on (#45) is about, by the part's role, and the
+    // box's parts its statement can name (browser_statement).
+    const about = {
+      mapping: [role("source_term"), "⟷", ctx?.term].filter((x) => !isEmpty(x)).join(" "),
+      source_assertion: claim,
+    };
+    const named = (id, label) => (isEmpty(id) ? null : isEmpty(label) ? String(id) : `${id} (${label})`);
+    const mappingPredicate = deepValueWithRole(spec, cls, item, "mapping_predicate");
+    const mappingLabels = Object.values(spec.classes)
+      .flatMap((c) => c.slots)
+      .find((s) => s.role === "mapping_predicate")?.labels;
+    const parts = {
+      source,
+      source_term: named(role("source_term"), role("source_term_label")),
+      source_label: role("source_term_label") || role("source_term"),
+      term: named(ctx?.term, ctx?.termLabel),
+      mapping_predicate: isEmpty(mappingPredicate)
+        ? null
+        : spec.labels?.[mappingLabels]?.[mappingPredicate] || mappingPredicate,
+      source_predicate: predicate,
+      source_assertion: assertion,
+    };
     return el(
       "article",
-      { class: "mapping", "data-class": className },
+      { class: "mapping", "data-class": className, "data-item": isEmpty(item.id) ? null : item.id },
       inLine
         ? null
         : el("header", {}, el("span", { class: "kind" }, cls.title || className), el("span", { class: "source" }, source)),
@@ -268,6 +290,7 @@ const RENDERERS = {
         mappingLink(spec, cls, item),
         term(spec, ctx?.term, ctx?.termLabel, "Mondo"),
       ),
+      voteRows(spec, cls, about, parts),
       rest ? fullEvidence(rest) : null,
     );
   },
@@ -311,8 +334,9 @@ const RENDERERS = {
         direction ? el("span", { class: "dir" }, String(direction)) : null,
         strength ? el("span", { class: "strength" }, `${strength} evidence`) : null,
       ),
-      carded.map((item) => rendered(spec, classOf(item), item, depth + 1, inLine)),
+      // What the line says, then its supports (and the votes on them, #45).
       isEmpty(summary) ? null : el("p", { class: "line-summary" }, String(summary)),
+      carded.map((item) => rendered(spec, classOf(item), item, depth + 1, inLine)),
       fullEvidence(folded),
     );
   },
@@ -558,6 +582,144 @@ export function expertSupport(spec, decisions, current) {
       ),
     ];
   });
+}
+
+// The parts of a support curators can agree or disagree with (#45: the class's
+// browser_votes, e.g. the mapping and what the source asserts), one row each, saying
+// what the part is about: its statement (browser_statement) when the box has every part
+// the statement names, else its title and what it is about. The record page fills in the
+// votes (fillVotes).
+function voteRows(spec, cls, about, parts = {}) {
+  const aspects = (spec.vote?.aspects || []).filter((a) => cls.votes?.includes(a.value));
+  if (!aspects.length) return null;
+  return el(
+    "div",
+    { class: "support-votes" },
+    aspects.map((aspect) =>
+      el(
+        "div",
+        { class: "vote-row", "data-aspect": aspect.value },
+        el(
+          "p",
+          { class: "vote-about" },
+          ...(statement(aspect.statement, parts) !== null
+            ? [el("span", { class: "vote-statement", title: aspect.description || null }, statement(aspect.statement, parts))]
+            : [
+                el("span", { class: "vote-aspect", title: aspect.description || null }, aspect.title),
+                isEmpty(about[aspect.role]) ? null : el("span", { class: "vote-quote" }, about[aspect.role]),
+              ]),
+        ),
+        el("span", { class: "vote-buttons" }),
+        el("span", { class: "vote-tally" }),
+        el("ul", { class: "vote-notes" }),
+        el("div", { class: "vote-note-form" }),
+      ),
+    ),
+  );
+}
+
+// A vote's statement filled in from a box's parts ("{a x}": x after a or an), or null
+// when the box lacks a part it names.
+function statement(template, parts) {
+  if (!template) return null;
+  let missing = false;
+  const text = template.replace(/\{(a )?(\w+)\}/g, (_, article, name) => {
+    const value = parts[name];
+    if (isEmpty(value)) missing = true;
+    const word = String(value ?? "");
+    return article ? `${/^[aeiou]/i.test(word) ? "an" : "a"} ${word}` : word;
+  });
+  return missing ? null : text;
+}
+
+// "1 agrees, 2 disagree": a tally of current votes by the vote field's options, in
+// their order, each option's title as a verb.
+function tally(field, votes) {
+  const parts = field.options
+    .map((o) => [o, votes.filter((v) => v[field.name] === o.value).length])
+    .filter(([, n]) => n)
+    .map(([o, n]) => `${n} ${o.title.toLowerCase()}${n === 1 ? "s" : ""}`);
+  return parts.length ? parts.join(", ") : "No votes yet";
+}
+
+// The 16-digit iD in any spelling of an ORCID (bare, ORCID:…, https://orcid.org/…).
+function orcidId(value) {
+  return String(value || "").match(/\d{4}-\d{4}-\d{4}-\d{3}[\dX]/)?.[0] ?? null;
+}
+
+// Fill each part's row with the curators' current votes (from the service): the tally,
+// who voted which way and their notes, and for a curator who can vote, a button per
+// quick option (👍 / 👎, by the option's browser_support) and a note to add after.
+// ``onVote(item, aspect, value, note)`` records a vote and resolves to an error
+// message, or null.
+export function fillVotes(spec, root, votes, { user = null, onVote = null } = {}) {
+  const field = spec.vote?.fields.find((f) => f.quick?.length);
+  const noteField = spec.vote?.fields.find((f) => f.role === "rationale");
+  if (!field) return;
+  const icons = { supports: "👍", disputes: "👎" };
+  for (const box of root.querySelectorAll("[data-item]")) {
+    const item = box.dataset.item;
+    for (const row of box.querySelectorAll(".vote-row")) {
+      const aspect = row.dataset.aspect;
+      const here = votes.filter((v) => v.item_id === item && v.aspect === aspect);
+      const current = here.filter((v) => !v.out_of_date);
+      const older = here.length - current.length;
+      const me = orcidId(user?.orcid);
+      const mine = me ? current.find((v) => orcidId(v.curator?.orcid) === me) : null;
+      const who = (v) => v.curator?.name || v.curator?.orcid || "A curator";
+      const optionOf = (v) => field.options.find((o) => o.value === v[field.name]);
+      row.querySelector(".vote-tally").textContent = tally(field, current);
+      row.querySelector(".vote-tally").title = current.map((v) => `${who(v)}: ${optionOf(v)?.title}`).join("\n");
+      if (older) row.querySelector(".vote-tally").title += `${current.length ? "\n" : ""}${older} on an older version`;
+      row.querySelector(".vote-notes").replaceChildren(
+        ...current
+          .filter((v) => noteField && !isEmpty(v[noteField.name]))
+          .map((v) => el("li", {}, el("span", { class: "vote-who" }, `${who(v)} (${optionOf(v)?.title}): `), String(v[noteField.name]))),
+      );
+      // A refused vote says why, under the row (only then: the page has one sign-off
+      // message, and this is not it).
+      const record = async (value, note) => {
+        const problem = await onVote(item, aspect, value, note);
+        row.querySelector(".vote-error")?.remove();
+        if (problem) row.append(el("p", { class: "vote-error error", role: "alert" }, problem));
+      };
+      row.querySelector(".vote-buttons").replaceChildren(
+        ...(user && onVote
+          ? [
+              ...field.quick.map((value) => {
+                const option = field.options.find((o) => o.value === value);
+                return el(
+                  "button",
+                  {
+                    type: "button",
+                    class: `vote vote-${option.support || value}`,
+                    "aria-pressed": String(mine?.[field.name] === value),
+                    title: option.description || null,
+                    onclick: () => record(value, mine?.[field.name] === value ? mine[noteField?.name] : null),
+                  },
+                  icons[option.support] ? el("span", { "aria-hidden": "true" }, `${icons[option.support]} `) : null,
+                  option.title,
+                );
+              }),
+            ]
+          : []),
+      );
+      const form = row.querySelector(".vote-note-form");
+      form.replaceChildren();
+      if (user && onVote && mine && noteField) {
+        const open = el("button", { type: "button", class: "link" }, isEmpty(mine[noteField.name]) ? "Add a note" : "Edit your note");
+        open.addEventListener("click", () => {
+          const text = el("textarea", { rows: 2, "aria-label": noteField.title, placeholder: noteField.description || "" });
+          text.value = mine[noteField.name] || "";
+          const save = el("button", { type: "button" }, "Save note");
+          save.addEventListener("click", () => record(mine[field.name], text.value.trim()));
+          form.replaceChildren(text, save);
+          text.focus();
+        });
+        form.append(open);
+      }
+    }
+  }
 }
 
 // A record's heading: the title template when every value it names is there (its
