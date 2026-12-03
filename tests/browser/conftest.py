@@ -138,11 +138,17 @@ def static_site(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Site]:
     yield from _serve(tmp_path_factory.mktemp("static"), service=False, orcid=False)
 
 
+RARE_COPIES = 5
+RARE_PREDICATE = {"code": "oboInOwl:hasBroadSynonym", "label": "has broad synonym"}
+
+
 @pytest.fixture(scope="module")
 def big_site(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Site]:
     """~7K records (a 10 MB index), to check that reads stay lazy.
 
-    Test-only data: the 24 real fixture packets replicated under distinct ids.
+    Test-only data: the 24 real fixture packets replicated under distinct ids. In the
+    first five copies the synonyms are broad, so the synonym tab has a rare filter value
+    (50 of its 3,000 records).
     """
     root = tmp_path_factory.mktemp("big")
     store = root / "store"
@@ -154,6 +160,8 @@ def big_site(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Site]:
                 p = copy.deepcopy(packet)
                 p["id"] = f"{packet['id']}_{copy_number}"
                 p["statement"]["object"] = f"{packet['statement']['object']} {copy_number}"
+                if copy_number < RARE_COPIES and p["statement"]["type"] == "SynonymStatement":
+                    p["statement"]["predicate"] = dict(RARE_PREDICATE)
                 f.write(json.dumps(p) + "\n")
     yield from _serve(root, store_dir=store)
 

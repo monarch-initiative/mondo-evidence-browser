@@ -3,6 +3,7 @@
 import json
 import re
 import sqlite3
+from typing import Any
 from urllib.parse import parse_qs, quote, urlparse
 
 import pytest
@@ -122,6 +123,46 @@ def test_filters_use_the_counts_in_meta(page: Page, site: Site) -> None:
     expect(page).to_have_url(re.compile(r"review_status=unreviewed"))
     n = site.meta["filter_values"]["C003"]["review_status"]["unreviewed"]
     expect(page.locator("#count")).to_contain_text(f"of {n} records")
+
+
+def test_each_filter_option_is_counted_within_the_other_filters(page: Page, big_site: Site) -> None:
+    """With "has broad synonym" chosen, "In Mondo" and "Candidate" count only broad
+    synonyms: picking one never shows more records than its option said."""
+    label = "has broad synonym"
+    _open_list(page, big_site, f"?tab=C003&statement__predicate__label={quote(label)}")
+    columns = big_site.meta["filter_columns"]
+    combos = big_site.meta["filter_combos"]["C003"]
+
+    def count(**chosen: str) -> int:
+        return sum(
+            n
+            for values, n in combos
+            if all(values[columns.index(c)] == v for c, v in chosen.items())
+        )
+
+    membership = page.locator("select[data-filter=mondo_membership]")
+    shown = membership.locator("option:not([value=''])")
+    expect(shown).not_to_have_count(0)
+    for value in shown.evaluate_all("options => options.map((o) => o.value)"):
+        n = count(statement__predicate__label=label, mondo_membership=value)
+        expect(membership.locator(f"option[value='{value}']")).to_contain_text(f"({n:,})")
+    # The chosen filter's own options still count within the others (here: none).
+    predicate = page.locator("select[data-filter=statement__predicate__label]")
+    exact = count(statement__predicate__label="has exact synonym")
+    expect(predicate.locator("option[value='has exact synonym']")).to_contain_text(f"({exact:,})")
+    # Picking an option shows as many records as it said.
+    candidates = count(statement__predicate__label=label, mondo_membership="CANDIDATE")
+    membership.select_option("CANDIDATE")
+    expect(page.locator("#count")).to_contain_text(f"of {candidates:,} records")
+
+
+def test_with_a_search_the_filter_options_show_no_counts(page: Page, site: Site) -> None:
+    """The stored counts ignore the search words, so they would overstate."""
+    _open_list(page, site, "?q=deficiency")
+    options = page.locator("select[data-filter=mondo_membership] option:not([value=''])")
+    expect(options).not_to_have_count(0)
+    for text in options.all_inner_texts():
+        assert "(" not in text, text
 
 
 def test_view_evidence_opens_the_record_at_its_stable_url(page: Page, site: Site) -> None:
@@ -598,6 +639,67 @@ def test_next_and_previous_continue_from_the_page_shown(page: Page, big_site: Si
     expect(page).to_have_url(re.compile(r"page=2"))
     expect(page.locator("body")).to_have_attribute("data-loading", "false")
     assert _row_keys(page) == _expected(big_site, order, 50, where)
+
+
+# Records each query the list sends to the database, with its parameters.
+RECORD_QUERIES = """
+(() => {
+  window.__queries = [];
+  let handle;
+  Object.defineProperty(window, "__meb", {
+    configurable: true,
+    get: () => handle,
+    set: (h) => {
+      const query = h.query;
+      h.query = (sql, params = []) => {
+        window.__queries.push([sql, params]);
+        return query(sql, params);
+      };
+      handle = h;
+    },
+  });
+})();
+"""
+
+
+def _plans(site: Site, queries: list[list[Any]]) -> list[str]:
+    """SQLite's plan for each query, on the same index file the page reads."""
+    conn = sqlite3.connect(site.root / "evidence.db")
+    return [
+        " / ".join(row[3] for row in conn.execute(f"EXPLAIN QUERY PLAN {sql}", params))
+        for sql, params in queries
+    ]
+
+
+def test_a_rare_filter_sorted_by_another_column_reads_only_its_rows(
+    page: Page, big_site: Site
+) -> None:
+    """A filter value few records have, sorted by a column other than the default, is
+    read through the filter's index (its few rows, then sorted), never by walking the
+    whole tab in the sort order to test each row: that read every synonym record and
+    took ~20 s on the live site. The list names the index: left to itself, SQLite's
+    choice depends on the index's statistics, and on the full index it walked the tab."""
+    label = "has broad synonym"
+    where = f"AND statement__predicate__label = '{label}'"
+    order = "subject_label ASC, rowid ASC"
+    expected = _expected(big_site, order, 0, where)
+    synonyms = big_site.meta["tab_counts"]["C003"]
+    rare = big_site.meta["filter_values"]["C003"]["statement__predicate__label"][label]
+    assert rare == len(expected) == 50
+    assert rare < 50 * synonyms / rare  # fewer rows than walking the sort (see rankSource)
+    page.add_init_script(RECORD_QUERIES)
+    query = f"?tab=C003&statement__predicate__label={quote(label)}&sort=subject_label&dir=asc"
+    _open_list(page, big_site, query)
+    expect(page.locator("body")).to_have_attribute("data-loading", "false")
+    assert _row_keys(page) == expected
+    queries = page.evaluate("window.__queries")
+    pages = [q for q in queries if "FROM records" in q[0] and "__rank" in q[0]]
+    assert pages, queries
+    index = big_site.meta["filter_indexes"]["statement__predicate__label"]
+    for sql, _ in pages:
+        assert f'INDEXED BY "{index}"' in sql, sql
+    for plan in _plans(big_site, pages):
+        assert index in plan, plan
 
 
 def _fts_keys(site: Site, match: str, order: str = "rowid") -> list[str]:

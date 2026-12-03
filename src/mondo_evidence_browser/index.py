@@ -2,8 +2,9 @@
 
 - ``records``: one row per record with the key, the tab value and one column per
   spec column (named ``a__b__c`` after its slot path). Filter columns are indexed on
-  ``(tab, column)``. Every sortable column also gets a rank column: the row's position
-  in that column's order within its tab (ties by rowid), indexed on ``(tab, rank)``.
+  ``(tab, column)`` (``filter_indexes`` in the metadata). Every sortable column also
+  gets a rank column: the row's position in that column's order within its tab (ties
+  by rowid), indexed on ``(tab, rank)``.
   Any page of any order is then a range read of one index, whatever its depth, which
   is what keeps 600K+ records lazy over HTTP range requests.
 - ``record_json``: the full record as zlib-compressed JSON, read one at a time for
@@ -48,6 +49,15 @@ def filter_token_column(name: str) -> str:
     'zz_f_review_status'
     """
     return f"zz_f_{name}"
+
+
+def filter_index(name: str) -> str:
+    """The index on ``(tab, column)`` for a filter column.
+
+    >>> filter_index("review_status")
+    'ix_review_status'
+    """
+    return f"ix_{name}"
 
 
 def rank_column(name: str) -> str:
@@ -168,7 +178,7 @@ class _Layout:
         for c in self.columns:
             if c["filter"]:
                 statements.append(
-                    f"CREATE INDEX {_q('ix_' + c['name'])} ON records (tab, {_q(c['name'])})"
+                    f"CREATE INDEX {_q(filter_index(c['name']))} ON records (tab, {_q(c['name'])})"
                 )
         if self.term_column:
             # Term, tab, then the default order: a term page reads its top rows in order.
@@ -307,6 +317,7 @@ def build_index(
             t: {c: dict(v) for c, v in cols.items()} for t, cols in filter_values.items()
         },
         "filter_columns": [c["name"] for c in filters],
+        "filter_indexes": {c["name"]: filter_index(c["name"]) for c in filters},
         "term_column": layout.term_column,
         "term_index": TERM_INDEX if layout.term_column else None,
         "alias_table": ALIAS_TABLE if layout.previous_ids else None,
