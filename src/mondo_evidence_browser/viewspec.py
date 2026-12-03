@@ -62,11 +62,10 @@ ENUM_VALUE_ANNOTATIONS = {
     "browser_title",
     "browser_support",
     "browser_role",
-    "browser_question",
-    "browser_answer",
+    "browser_statement",
 }
 
-# The parts of a support box a vote's question can name (browser_question).
+# The parts of a support box a vote's statement can name (browser_statement).
 QUESTION_PARTS = {
     "source",
     "source_term",
@@ -418,7 +417,6 @@ def _enum_values(sv: SchemaView, name: str) -> list[dict[str, Any]]:
             "description": pv.description,
             "meaning": _annotations(pv, ENUM_VALUE_ANNOTATIONS).get("browser_meaning"),
             "support": _annotations(pv, ENUM_VALUE_ANNOTATIONS).get("browser_support"),
-            "answer": _annotations(pv, ENUM_VALUE_ANNOTATIONS).get("browser_answer"),
         }
         for value, pv in (enum.permissible_values or {}).items()
     ]
@@ -477,7 +475,7 @@ def _vote_spec(
         {
             **value,
             "role": _annotations(pv, ENUM_VALUE_ANNOTATIONS).get("browser_role"),
-            "question": _annotations(pv, ENUM_VALUE_ANNOTATIONS).get("browser_question"),
+            "statement": _annotations(pv, ENUM_VALUE_ANNOTATIONS).get("browser_statement"),
         }
         for value, pv in zip(
             _enum_values(sv, aspect_enum),
@@ -486,11 +484,11 @@ def _vote_spec(
         )
     ]
     for aspect in aspects:
-        parts = _question_parts(aspect["question"])
+        parts = _statement_parts(aspect["statement"])
         unknown = sorted(set(parts) - QUESTION_PARTS)
         if unknown:
             raise SpecError(
-                f"browser_question of {aspect_enum}.{aspect['value']} names {', '.join(unknown)}, "
+                f"browser_statement of {aspect_enum}.{aspect['value']} names {', '.join(unknown)}, "
                 f"which a support box does not have ({', '.join(sorted(QUESTION_PARTS))})"
             )
     known = {a["value"] for a in aspects}
@@ -510,15 +508,15 @@ def _vote_spec(
     }
 
 
-def _question_parts(question: str | None) -> list[str]:
-    """The parts of a support box a vote's question names ("{a x}" names x).
+def _statement_parts(statement: str | None) -> list[str]:
+    """The parts of a support box a vote's statement names ("{a x}" names x).
 
-    >>> _question_parts("Is {source_term} {a mapping_predicate} for {term}?")
+    >>> _statement_parts("{source_term} is {a mapping_predicate} for {term}.")
     ['source_term', 'mapping_predicate', 'term']
-    >>> _question_parts(None)
+    >>> _statement_parts(None)
     []
     """
-    return re.findall(r"\{(?:a )?(\w+)\}", question or "")
+    return re.findall(r"\{(?:a )?(\w+)\}", statement or "")
 
 
 def _template_paths(template: str | None) -> list[str]:

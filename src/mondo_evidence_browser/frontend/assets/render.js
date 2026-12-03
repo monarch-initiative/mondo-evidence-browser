@@ -250,7 +250,7 @@ const RENDERERS = {
     // Drawn as the argument the curators' mockup makes (#6): the source's term maps to the
     // Mondo term (⟷), and what the source says hangs off its own term, joined by a line.
     // What each part a curator can vote on (#45) is about, by the part's role, and the
-    // box's parts its question can name (browser_question).
+    // box's parts its statement can name (browser_statement).
     const about = {
       mapping: [role("source_term"), "⟷", ctx?.term].filter((x) => !isEmpty(x)).join(" "),
       source_assertion: claim,
@@ -334,7 +334,7 @@ const RENDERERS = {
         direction ? el("span", { class: "dir" }, String(direction)) : null,
         strength ? el("span", { class: "strength" }, `${strength} evidence`) : null,
       ),
-      // What the line says, then its supports (and the questions on them, #45).
+      // What the line says, then its supports (and the votes on them, #45).
       isEmpty(summary) ? null : el("p", { class: "line-summary" }, String(summary)),
       carded.map((item) => rendered(spec, classOf(item), item, depth + 1, inLine)),
       fullEvidence(folded),
@@ -586,8 +586,8 @@ export function expertSupport(spec, decisions, current) {
 
 // The parts of a support curators can agree or disagree with (#45: the class's
 // browser_votes, e.g. the mapping and what the source asserts), one row each, saying
-// what the part is about: its question (browser_question) when the box has every part
-// the question names, else its title and what it is about. The record page fills in the
+// what the part is about: its statement (browser_statement) when the box has every part
+// the statement names, else its title and what it is about. The record page fills in the
 // votes (fillVotes).
 function voteRows(spec, cls, about, parts = {}) {
   const aspects = (spec.vote?.aspects || []).filter((a) => cls.votes?.includes(a.value));
@@ -602,8 +602,8 @@ function voteRows(spec, cls, about, parts = {}) {
         el(
           "p",
           { class: "vote-about" },
-          ...(question(aspect.question, parts) !== null
-            ? [el("span", { class: "vote-question", title: aspect.description || null }, question(aspect.question, parts))]
+          ...(statement(aspect.statement, parts) !== null
+            ? [el("span", { class: "vote-statement", title: aspect.description || null }, statement(aspect.statement, parts))]
             : [
                 el("span", { class: "vote-aspect", title: aspect.description || null }, aspect.title),
                 isEmpty(about[aspect.role]) ? null : el("span", { class: "vote-quote" }, about[aspect.role]),
@@ -618,9 +618,9 @@ function voteRows(spec, cls, about, parts = {}) {
   );
 }
 
-// A vote's question filled in from a box's parts ("{a x}": x after a or an), or null
+// A vote's statement filled in from a box's parts ("{a x}": x after a or an), or null
 // when the box lacks a part it names.
-function question(template, parts) {
+function statement(template, parts) {
   if (!template) return null;
   let missing = false;
   const text = template.replace(/\{(a )?(\w+)\}/g, (_, article, name) => {
@@ -698,7 +698,7 @@ export function fillVotes(spec, root, votes, { user = null, onVote = null } = {}
                     onclick: () => record(value, mine?.[field.name] === value ? mine[noteField?.name] : null),
                   },
                   icons[option.support] ? el("span", { "aria-hidden": "true" }, `${icons[option.support]} `) : null,
-                  option.answer || option.title,
+                  option.title,
                 );
               }),
             ]

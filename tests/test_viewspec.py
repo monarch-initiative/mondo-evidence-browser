@@ -447,11 +447,11 @@ def test_a_support_can_be_agreed_or_disagreed_with_in_parts(spec: dict[str, Any]
         ("mapping", "mapping"),
         ("assertion", "source_assertion"),
     ]
-    # Each part is asked as a question about the box's terms; Yes and No answer it.
-    questions = {a["value"]: a["question"] for a in vote["aspects"]}
-    assert questions["mapping"] == "Is {source_term} {a mapping_predicate} for {term}?"
-    assert "{source_assertion}" in questions["assertion"]
-    assert [o["answer"] for o in fields["vote"]["options"]] == ["Yes", "No"]
+    # Each part is put as a statement about the box's terms, to agree or disagree with.
+    statements = {a["value"]: a["statement"] for a in vote["aspects"]}
+    assert statements["mapping"] == "{source_term} is {a mapping_predicate} for {term}."
+    assert "{source_assertion}" in statements["assertion"]
+    assert [o["title"] for o in fields["vote"]["options"]] == ["Agree", "Disagree"]
     for view in ("SourceSynonymView", "SourceMappingView", "SourceSubclassView"):
         assert spec["classes"][view]["votes"] == ["mapping", "assertion"]
     assert spec["classes"]["EvidenceLineView"]["votes"] == []
@@ -465,10 +465,10 @@ def test_votes_name_aspects_the_vote_form_knows(tmp_path: Path) -> None:
         build_view_spec(_edit(_schema_copy(tmp_path), edit))
 
 
-def test_vote_questions_name_parts_of_the_box(tmp_path: Path) -> None:
+def test_vote_statements_name_parts_of_the_box(tmp_path: Path) -> None:
     def edit(d: dict[str, Any]) -> None:
         mapping = d["enums"]["SupportAspect"]["permissible_values"]["mapping"]
-        mapping["annotations"]["browser_question"] = "Is {source_term} the same as {mondo}?"
+        mapping["annotations"]["browser_statement"] = "{source_term} is the same as {mondo}."
 
     with pytest.raises(SpecError, match="mondo"):
         build_view_spec(_edit(_schema_copy(tmp_path), edit))

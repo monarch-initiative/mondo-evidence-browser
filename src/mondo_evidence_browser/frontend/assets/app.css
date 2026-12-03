@@ -757,7 +757,7 @@ th button.info:hover, th button.info[aria-expanded="true"] { color: var(--ink); 
 .vote-about { margin: 0; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; }
 .vote-aspect { font-weight: 600; font-size: 0.9rem; }
 .vote-quote { color: var(--muted); font-size: 0.85rem; overflow-wrap: anywhere; }
-.vote-question { font-size: 0.9rem; overflow-wrap: anywhere; }
+.vote-statement { font-size: 0.9rem; overflow-wrap: anywhere; }
 .vote-buttons { display: flex; gap: 6px; align-items: center; grid-row: span 2; }
 .vote-tally { color: var(--muted); font-size: 0.85rem; }
 .vote-notes { grid-column: 1 / -1; margin: 0; padding-left: 16px; font-size: 0.85rem; color: var(--ink-2); }
