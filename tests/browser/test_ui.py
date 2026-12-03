@@ -824,19 +824,30 @@ def test_curators_agree_or_disagree_with_each_part_of_a_support(page: Page, site
     box = page.locator(f"#record [data-item='{OMIM_CLAIM}']")
     mapping = box.locator(".vote-row[data-aspect=mapping]")
     assertion = box.locator(".vote-row[data-aspect=assertion]")
-    expect(mapping).to_contain_text("The mapping")
-    expect(mapping).to_contain_text("OMIM:207800")  # says what it is about
-    expect(assertion).to_contain_text("What the source asserts")
-    expect(assertion).to_contain_text("has exact synonym: hyperargininemia")
+    # Each part is a plain question naming both terms; Yes and No answer it.
+    expect(mapping.locator(".vote-question")).to_have_text(
+        "Is OMIM:207800 (argininemia) an exact match for MONDO:0008814 (arginase deficiency)?"
+    )
+    expect(assertion.locator(".vote-question")).to_have_text(
+        "Is OMIM right that argininemia has exact synonym “hyperargininemia”?"
+    )
+    # What the line says comes before the questions.
+    summary = box.locator("xpath=ancestor::section[contains(@class, 'line')]").locator(
+        ".line-summary"
+    )
+    assert summary.evaluate(
+        "(s, q) => !!(s.compareDocumentPosition(q) & Node.DOCUMENT_POSITION_FOLLOWING)",
+        mapping.element_handle(),
+    )
     expect(assertion.locator(".vote-tally")).to_have_text("1 disagrees")
     expect(assertion).to_contain_text(note)
     expect(assertion).to_contain_text("Sandbox Curator")
     expect(mapping.locator(".vote-tally")).to_have_text("No votes yet")
     reviews = page.locator("#history li.decision").count()
 
-    mapping.get_by_role("button", name="Agree", exact=True).click()
+    mapping.get_by_role("button", name="Yes", exact=True).click()
     expect(mapping.locator(".vote-tally")).to_have_text("1 agrees")
-    expect(mapping.get_by_role("button", name="Agree", exact=True)).to_have_attribute(
+    expect(mapping.get_by_role("button", name="Yes", exact=True)).to_have_attribute(
         "aria-pressed", "true"
     )
     # A note can follow the click: it is saved as the curator's vote, with the note.
@@ -846,9 +857,9 @@ def test_curators_agree_or_disagree_with_each_part_of_a_support(page: Page, site
     expect(mapping).to_contain_text("OMIM maps it exactly.")
     expect(mapping.locator(".vote-tally")).to_have_text("1 agrees")
     # Changing your mind replaces your vote; others' votes stand.
-    assertion.get_by_role("button", name="Agree", exact=True).click()
+    assertion.get_by_role("button", name="Yes", exact=True).click()
     expect(assertion.locator(".vote-tally")).to_have_text("1 agrees, 1 disagrees")
-    expect(assertion.get_by_role("button", name="Disagree", exact=True)).to_have_attribute(
+    expect(assertion.get_by_role("button", name="No", exact=True)).to_have_attribute(
         "aria-pressed", "false"
     )
     # Votes are not reviews of the statement.

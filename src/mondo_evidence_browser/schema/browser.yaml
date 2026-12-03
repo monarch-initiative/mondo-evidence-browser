@@ -63,6 +63,12 @@
 #                                 the vote is about (mapping: the arrow from the source's
 #                                 term to the Mondo term; source_assertion: what the
 #                                 source asserts), next to which its thumbs are drawn
+#   browser_question: "Is {x} ..." on a value of the vote aspect enum: the question the
+#                                 vote answers, from the box's parts: source, source_term
+#                                 and term (id and name), source_label, mapping_predicate,
+#                                 source_predicate, source_assertion; "{a x}" puts a or an
+#                                 before x. Without every part, the box shows the title
+#   browser_answer: "<word>"      on a vote option: the button's word (e.g. Yes)
 #
 # Class annotations:
 #   browser_root: true            the class whose instances are the records
@@ -864,10 +870,12 @@ enums:
         title: Agree
         annotations:
           browser_support: supports
+          browser_answer: "Yes"  # the button, answering the part's question
       disagree:
         title: Disagree
         annotations:
           browser_support: disputes
+          browser_answer: "No"
 
   SupportAspect:
     description: The parts of a source's support a curator can agree or disagree with (#45).
@@ -877,6 +885,7 @@ enums:
         description: The source's term is the Mondo term (the arrow between them).
         annotations:
           browser_role: mapping
+          browser_question: "Is {source_term} {a mapping_predicate} for {term}?"
       assertion:
         title: What the source asserts
         description: >-
@@ -884,6 +893,7 @@ enums:
           with DO that their synonym is exact").
         annotations:
           browser_role: source_assertion
+          browser_question: "Is {source} right that {source_label} {source_predicate} “{source_assertion}”?"
 
   ReviewStatus:
     description: Workflow status of a record.

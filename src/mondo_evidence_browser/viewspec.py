@@ -57,7 +57,25 @@ CLASS_ANNOTATIONS = {
     "browser_vote_form",
     "browser_votes",
 }
-ENUM_VALUE_ANNOTATIONS = {"browser_meaning", "browser_title", "browser_support", "browser_role"}
+ENUM_VALUE_ANNOTATIONS = {
+    "browser_meaning",
+    "browser_title",
+    "browser_support",
+    "browser_role",
+    "browser_question",
+    "browser_answer",
+}
+
+# The parts of a support box a vote's question can name (browser_question).
+QUESTION_PARTS = {
+    "source",
+    "source_term",
+    "source_label",
+    "term",
+    "mapping_predicate",
+    "source_predicate",
+    "source_assertion",
+}
 
 NUMBER_TYPES = {"float", "double", "decimal"}
 CURIE_TYPES = {"uriorcurie", "uri", "curie"}
@@ -400,6 +418,7 @@ def _enum_values(sv: SchemaView, name: str) -> list[dict[str, Any]]:
             "description": pv.description,
             "meaning": _annotations(pv, ENUM_VALUE_ANNOTATIONS).get("browser_meaning"),
             "support": _annotations(pv, ENUM_VALUE_ANNOTATIONS).get("browser_support"),
+            "answer": _annotations(pv, ENUM_VALUE_ANNOTATIONS).get("browser_answer"),
         }
         for value, pv in (enum.permissible_values or {}).items()
     ]
@@ -455,13 +474,25 @@ def _vote_spec(
     if aspect_enum not in sv.all_enums():
         raise SpecError(f"browser_vote_form of {vote_class} must name an enum, not {aspect_enum!r}")
     aspects = [
-        {**value, "role": _annotations(pv, ENUM_VALUE_ANNOTATIONS).get("browser_role")}
+        {
+            **value,
+            "role": _annotations(pv, ENUM_VALUE_ANNOTATIONS).get("browser_role"),
+            "question": _annotations(pv, ENUM_VALUE_ANNOTATIONS).get("browser_question"),
+        }
         for value, pv in zip(
             _enum_values(sv, aspect_enum),
             (sv.get_enum(aspect_enum).permissible_values or {}).values(),
             strict=True,
         )
     ]
+    for aspect in aspects:
+        parts = _question_parts(aspect["question"])
+        unknown = sorted(set(parts) - QUESTION_PARTS)
+        if unknown:
+            raise SpecError(
+                f"browser_question of {aspect_enum}.{aspect['value']} names {', '.join(unknown)}, "
+                f"which a support box does not have ({', '.join(sorted(QUESTION_PARTS))})"
+            )
     known = {a["value"] for a in aspects}
     for name in sv.all_classes():
         votes = str(_annotations(sv.get_class(name), CLASS_ANNOTATIONS).get("browser_votes", ""))
@@ -477,6 +508,17 @@ def _vote_spec(
         "aspect_enum": aspect_enum,
         "aspects": aspects,
     }
+
+
+def _question_parts(question: str | None) -> list[str]:
+    """The parts of a support box a vote's question names ("{a x}" names x).
+
+    >>> _question_parts("Is {source_term} {a mapping_predicate} for {term}?")
+    ['source_term', 'mapping_predicate', 'term']
+    >>> _question_parts(None)
+    []
+    """
+    return re.findall(r"\{(?:a )?(\w+)\}", question or "")
 
 
 def _template_paths(template: str | None) -> list[str]:

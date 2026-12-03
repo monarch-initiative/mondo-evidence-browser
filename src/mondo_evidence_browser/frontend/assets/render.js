@@ -249,10 +249,27 @@ const RENDERERS = {
     const claim = isEmpty(assertion) ? null : [predicate, assertion].filter((x) => !isEmpty(x)).join(": ");
     // Drawn as the argument the curators' mockup makes (#6): the source's term maps to the
     // Mondo term (⟷), and what the source says hangs off its own term, joined by a line.
-    // What each part a curator can vote on (#45) is about, by the part's role.
+    // What each part a curator can vote on (#45) is about, by the part's role, and the
+    // box's parts its question can name (browser_question).
     const about = {
       mapping: [role("source_term"), "⟷", ctx?.term].filter((x) => !isEmpty(x)).join(" "),
       source_assertion: claim,
+    };
+    const named = (id, label) => (isEmpty(id) ? null : isEmpty(label) ? String(id) : `${id} (${label})`);
+    const mappingPredicate = deepValueWithRole(spec, cls, item, "mapping_predicate");
+    const mappingLabels = Object.values(spec.classes)
+      .flatMap((c) => c.slots)
+      .find((s) => s.role === "mapping_predicate")?.labels;
+    const parts = {
+      source,
+      source_term: named(role("source_term"), role("source_term_label")),
+      source_label: role("source_term_label") || role("source_term"),
+      term: named(ctx?.term, ctx?.termLabel),
+      mapping_predicate: isEmpty(mappingPredicate)
+        ? null
+        : spec.labels?.[mappingLabels]?.[mappingPredicate] || mappingPredicate,
+      source_predicate: predicate,
+      source_assertion: assertion,
     };
     return el(
       "article",
@@ -273,7 +290,7 @@ const RENDERERS = {
         mappingLink(spec, cls, item),
         term(spec, ctx?.term, ctx?.termLabel, "Mondo"),
       ),
-      voteRows(spec, cls, about),
+      voteRows(spec, cls, about, parts),
       rest ? fullEvidence(rest) : null,
     );
   },
@@ -317,8 +334,9 @@ const RENDERERS = {
         direction ? el("span", { class: "dir" }, String(direction)) : null,
         strength ? el("span", { class: "strength" }, `${strength} evidence`) : null,
       ),
-      carded.map((item) => rendered(spec, classOf(item), item, depth + 1, inLine)),
+      // What the line says, then its supports (and the questions on them, #45).
       isEmpty(summary) ? null : el("p", { class: "line-summary" }, String(summary)),
+      carded.map((item) => rendered(spec, classOf(item), item, depth + 1, inLine)),
       fullEvidence(folded),
     );
   },
@@ -568,8 +586,10 @@ export function expertSupport(spec, decisions, current) {
 
 // The parts of a support curators can agree or disagree with (#45: the class's
 // browser_votes, e.g. the mapping and what the source asserts), one row each, saying
-// what the part is about. The record page fills in the votes (fillVotes).
-function voteRows(spec, cls, about) {
+// what the part is about: its question (browser_question) when the box has every part
+// the question names, else its title and what it is about. The record page fills in the
+// votes (fillVotes).
+function voteRows(spec, cls, about, parts = {}) {
   const aspects = (spec.vote?.aspects || []).filter((a) => cls.votes?.includes(a.value));
   if (!aspects.length) return null;
   return el(
@@ -582,8 +602,12 @@ function voteRows(spec, cls, about) {
         el(
           "p",
           { class: "vote-about" },
-          el("span", { class: "vote-aspect", title: aspect.description || null }, aspect.title),
-          isEmpty(about[aspect.role]) ? null : el("span", { class: "vote-quote" }, about[aspect.role]),
+          ...(question(aspect.question, parts) !== null
+            ? [el("span", { class: "vote-question", title: aspect.description || null }, question(aspect.question, parts))]
+            : [
+                el("span", { class: "vote-aspect", title: aspect.description || null }, aspect.title),
+                isEmpty(about[aspect.role]) ? null : el("span", { class: "vote-quote" }, about[aspect.role]),
+              ]),
         ),
         el("span", { class: "vote-buttons" }),
         el("span", { class: "vote-tally" }),
@@ -592,6 +616,20 @@ function voteRows(spec, cls, about) {
       ),
     ),
   );
+}
+
+// A vote's question filled in from a box's parts ("{a x}": x after a or an), or null
+// when the box lacks a part it names.
+function question(template, parts) {
+  if (!template) return null;
+  let missing = false;
+  const text = template.replace(/\{(a )?(\w+)\}/g, (_, article, name) => {
+    const value = parts[name];
+    if (isEmpty(value)) missing = true;
+    const word = String(value ?? "");
+    return article ? `${/^[aeiou]/i.test(word) ? "an" : "a"} ${word}` : word;
+  });
+  return missing ? null : text;
 }
 
 // "1 agrees, 2 disagree": a tally of current votes by the vote field's options, in
@@ -660,7 +698,7 @@ export function fillVotes(spec, root, votes, { user = null, onVote = null } = {}
                     onclick: () => record(value, mine?.[field.name] === value ? mine[noteField?.name] : null),
                   },
                   icons[option.support] ? el("span", { "aria-hidden": "true" }, `${icons[option.support]} `) : null,
-                  option.title,
+                  option.answer || option.title,
                 );
               }),
             ]

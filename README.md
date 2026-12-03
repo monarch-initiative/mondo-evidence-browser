@@ -107,13 +107,15 @@ ruff. `just test-unit` and `just test-browser` run each half on its own.
     It is not counted in the score, which stays mondo-ai's, from the packet. Which
     outcomes count, and which way, is `browser_support` on the `Outcome` values.
   - Curators can also agree or disagree with one part of one support (#45): each
-    "Supported by" box has 👍 / 👎 on the mapping and on what the source asserts, with
-    a tally ("1 agrees, 1 disagrees"), who voted which way, and an optional note.
+    "Supported by" box asks a question about the mapping ("Is OMIM:306900 (hemophilia
+    B) an exact match for MONDO:0010604 (hemophilia B)?") and one about what the source
+    asserts, each answered 👍 Yes / 👎 No, with a tally ("1 agrees, 1 disagrees"), who
+    voted which way, and an optional note.
     A vote is kept with the sign-offs, with the record version and rule it was given
     on, but it is not a sign-off: it leaves the record's status and the score alone.
     Each curator has one current vote per part. The parts come from the schema:
-    `browser_votes` on the claim classes, the `SupportAspect` values, and the
-    `SupportVote` form.
+    `browser_votes` on the claim classes, the `SupportAspect` values (each with its
+    `browser_question`), and the `SupportVote` form (`browser_answer` words its buttons).
   - Curators working in parallel see each other's decisions straight away, without
     waiting for a rebuild:
     - the list shows the up-to-date status of records signed off since the build
