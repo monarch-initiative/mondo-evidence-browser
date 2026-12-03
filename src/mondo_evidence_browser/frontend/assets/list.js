@@ -306,7 +306,13 @@ function renderControls(container, spec, state, meta, go) {
   }
   const filters = el("div", { class: "filter-row" });
   for (const column of spec.columns.filter((c) => c.filter)) {
-    const values = { ...(meta.filter_values?.[state.tab ?? ""]?.[column.name] || {}) };
+    // Each option counts the records it would show: within the other filters chosen,
+    // from the per-combination counts stored at build time. A search is counted by the
+    // search index alone, one query per view, so with one the options show no counts.
+    const values = {};
+    for (const value of Object.keys(meta.filter_values?.[state.tab ?? ""]?.[column.name] || {})) {
+      values[value] = state.q ? null : filteredCount({ ...state, filters: { ...state.filters, [column.name]: value } }, meta);
+    }
     // A chosen value this tab doesn't have (e.g. from a link) still shows, with 0 records.
     if (state.filters[column.name] && !(state.filters[column.name] in values)) values[state.filters[column.name]] = 0;
     const select = el(
@@ -317,7 +323,8 @@ function renderControls(container, spec, state, meta, go) {
         .sort(([a], [b]) => a.localeCompare(b))
         .map(([value, n]) => {
           const label = column.enum ? enumEntry(spec, column.enum, value)?.title || value : value;
-          return el("option", { value, selected: state.filters[column.name] === value }, `${label} (${n.toLocaleString()})`);
+          const text = n === null ? label : `${label} (${n.toLocaleString()})`;
+          return el("option", { value, selected: state.filters[column.name] === value }, text);
         }),
     );
     const active = Boolean(state.filters[column.name]);

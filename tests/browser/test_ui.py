@@ -125,6 +125,46 @@ def test_filters_use_the_counts_in_meta(page: Page, site: Site) -> None:
     expect(page.locator("#count")).to_contain_text(f"of {n} records")
 
 
+def test_each_filter_option_is_counted_within_the_other_filters(page: Page, big_site: Site) -> None:
+    """With "has broad synonym" chosen, "In Mondo" and "Candidate" count only broad
+    synonyms: picking one never shows more records than its option said."""
+    label = "has broad synonym"
+    _open_list(page, big_site, f"?tab=C003&statement__predicate__label={quote(label)}")
+    columns = big_site.meta["filter_columns"]
+    combos = big_site.meta["filter_combos"]["C003"]
+
+    def count(**chosen: str) -> int:
+        return sum(
+            n
+            for values, n in combos
+            if all(values[columns.index(c)] == v for c, v in chosen.items())
+        )
+
+    membership = page.locator("select[data-filter=mondo_membership]")
+    shown = membership.locator("option:not([value=''])")
+    expect(shown).not_to_have_count(0)
+    for value in shown.evaluate_all("options => options.map((o) => o.value)"):
+        n = count(statement__predicate__label=label, mondo_membership=value)
+        expect(membership.locator(f"option[value='{value}']")).to_contain_text(f"({n:,})")
+    # The chosen filter's own options still count within the others (here: none).
+    predicate = page.locator("select[data-filter=statement__predicate__label]")
+    exact = count(statement__predicate__label="has exact synonym")
+    expect(predicate.locator("option[value='has exact synonym']")).to_contain_text(f"({exact:,})")
+    # Picking an option shows as many records as it said.
+    candidates = count(statement__predicate__label=label, mondo_membership="CANDIDATE")
+    membership.select_option("CANDIDATE")
+    expect(page.locator("#count")).to_contain_text(f"of {candidates:,} records")
+
+
+def test_with_a_search_the_filter_options_show_no_counts(page: Page, site: Site) -> None:
+    """The stored counts ignore the search words, so they would overstate."""
+    _open_list(page, site, "?q=deficiency")
+    options = page.locator("select[data-filter=mondo_membership] option:not([value=''])")
+    expect(options).not_to_have_count(0)
+    for text in options.all_inner_texts():
+        assert "(" not in text, text
+
+
 def test_view_evidence_opens_the_record_at_its_stable_url(page: Page, site: Site) -> None:
     _open_list(page, site)
     link = page.locator(f"tr[data-key='{PACKET}'] a.view-evidence")
