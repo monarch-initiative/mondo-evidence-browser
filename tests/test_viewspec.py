@@ -472,3 +472,34 @@ def test_vote_statements_name_parts_of_the_box(tmp_path: Path) -> None:
 
     with pytest.raises(SpecError, match="mondo"):
         build_view_spec(_edit(_schema_copy(tmp_path), edit))
+
+
+def test_curators_can_add_a_paper_as_support(spec: dict[str, Any]) -> None:
+    """#44 (slide 2): "Add support: PMID", reported in literature, confirmed by a curator."""
+    addition = spec["addition"]
+    assert addition["class"] == "AddedSupport"
+    assert addition["record_class"] == "AddedSupportDecision"
+    assert addition["support_title"] == "Reported in literature"
+    fields = {f["name"]: f for f in addition["fields"]}
+    assert list(fields) == ["publication", "publication_title", "direction", "note"]
+    paper = fields["publication"]
+    assert paper["required"] and paper["pattern"] == "^PMID:[1-9][0-9]*$"
+    assert paper["lookup"] == "pubmed"  # the page shows the paper's title as it is typed
+    assert fields["publication_title"]["widget"] == "hidden"
+    assert fields["publication_title"]["role"] == "publication_title"
+    direction = fields["direction"]
+    assert direction["required"] and direction["widget"] == "radio"
+    assert [(o["value"], o["support"]) for o in direction["options"]] == [
+        ("supports", "supports"),
+        ("disputes", "disputes"),
+    ]
+    assert fields["note"]["role"] == "rationale"
+
+
+def test_a_lookup_must_be_one_the_browser_knows(tmp_path: Path) -> None:
+    def edit(d: dict[str, Any]) -> None:
+        paper = d["classes"]["AddedSupport"]["attributes"]["publication"]
+        paper["annotations"]["browser_lookup"] = "scopus"
+
+    with pytest.raises(SpecError, match="scopus"):
+        build_view_spec(_edit(_schema_copy(tmp_path), edit))

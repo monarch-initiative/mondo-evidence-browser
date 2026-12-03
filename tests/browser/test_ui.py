@@ -12,6 +12,7 @@ from playwright.sync_api import Locator, Page, Route, expect
 from mondo_evidence_browser.viewspec import build_view_spec
 from tests.browser.conftest import Site
 from tests.orcid import CLIENT_ID, id_token
+from tests.pubmed import PAPERS, serve_pubmed
 
 pytestmark = pytest.mark.browser
 
@@ -872,6 +873,52 @@ def test_visitors_see_the_votes_but_cannot_vote(page: Page, site: Site) -> None:
     expect(rows).to_have_count(2)
     expect(rows.locator(".vote-tally").first).to_be_visible()
     expect(rows.get_by_role("button")).to_have_count(0)
+
+
+def test_a_curator_adds_a_paper_as_support_and_withdraws_it(page: Page, site: Site) -> None:
+    """#44 (slide 2): "Add support: PMID", shown as reported in literature and confirmed
+    by the curator's ORCID; the page shows the paper's title (from PubMed) as it is
+    typed, so a mistyped PMID shows the wrong paper, or none."""
+    asked = serve_pubmed(page)
+    _logged_in(page)
+    page.goto(f"{site.url}/record.html?id={PACKET_Q}")
+    expect(page.locator("#history h2")).to_be_visible()
+    reviews = page.locator("#history li.decision").count()
+    form = page.locator("#record form.add-support")
+    form.locator("summary").click()
+    paper = form.get_by_role("textbox", name=re.compile(r"^Paper"))
+    paper.fill("999999999")
+    expect(form.locator(".lookup-result")).to_have_text("No PubMed paper has this PMID.")
+    paper.fill("12345")  # the prefix is optional
+    expect(form.locator(".lookup-result")).to_have_text(PAPERS["12345"])
+    assert "12345" in asked
+    form.get_by_label("Supports", exact=True).check()
+    form.get_by_role("textbox", name=re.compile(r"^Note")).fill("A case report of two siblings.")
+    form.get_by_role("button", name="Add support", exact=True).click()
+
+    box = page.locator("#record .added-support section.line.added")
+    expect(box).to_have_count(1)
+    expect(box.locator(".line-head")).to_contain_text("Reported in literature")
+    expect(box.locator(".line-head .dir")).to_have_text("supports")
+    expect(box.get_by_role("link", name="PMID:12345")).to_have_attribute(
+        "href", "https://pubmed.ncbi.nlm.nih.gov/12345/"
+    )
+    expect(box).to_contain_text(PAPERS["12345"])
+    expect(box).to_contain_text("Confirmed by Josiah Carberry")
+    expect(box.get_by_role("link", name=re.compile("0000-0002-1825-0097"))).to_be_visible()
+    expect(box).to_contain_text("A case report of two siblings.")
+    expect(box).to_contain_text("Not counted in the score")
+    # Not a review of the statement.
+    expect(page.locator("#history li.decision")).to_have_count(reviews)
+
+    box.get_by_role("button", name="Withdraw").click()
+    expect(page.locator("#record .added-support section.line.added")).to_have_count(0)
+
+
+def test_visitors_see_added_support_but_cannot_add_it(page: Page, site: Site) -> None:
+    page.goto(f"{site.url}/record.html?id={PACKET_Q}")
+    expect(page.locator("#record section.evidence")).to_be_visible()
+    expect(page.locator("#record form.add-support")).to_have_count(0)
 
 
 def test_curators_reviews_show_as_expert_support(page: Page, site: Site) -> None:

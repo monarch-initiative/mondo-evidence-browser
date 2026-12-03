@@ -13,3 +13,4 @@ prefixes:
   Orphanet: "https://www.orpha.net/ORDO/Orphanet_{id}"
   OMIM: "https://omim.org/entry/{id}"
   ORCID: "https://orcid.org/{id}"
+  PMID: "https://pubmed.ncbi.nlm.nih.gov/{id}/"
