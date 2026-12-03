@@ -5,13 +5,14 @@
 
 import { currentUser, login, renderWho } from "./auth.js";
 import { currentKey, getRecord, loadSite, openDb, readMeta } from "./db.js";
-import { decisions, signOff } from "./service.js";
+import { castVote, decisions, signOff } from "./service.js";
 import { evidenceMap, recordGauge } from "./charts.js";
 import {
   byRole,
   el,
   expertSupport,
   fillTemplate,
+  fillVotes,
   getPath,
   isEmpty,
   recordContext,
@@ -367,6 +368,9 @@ async function main() {
       el("details", { class: "raw-record" }, el("summary", {}, "Raw record"), el("pre", { class: "raw" }, JSON.stringify(record, null, 2))),
     );
     const live = { seen: null };
+    // The vote form (#45): its one-click field (agree / disagree) and its note.
+    const voteField = spec.vote?.fields.find((f) => f.quick?.length);
+    const noteField = spec.vote?.fields.find((f) => f.role === "rationale");
     async function loadHistory() {
       const result = await decisions(config, record[spec.key]);
       if (!result.ok) {
@@ -384,6 +388,18 @@ async function main() {
       evidence?.querySelector(".expert-support")?.remove();
       const experts = expertSupport(spec, list, result.body.current_reviews || []);
       if (evidence && experts.length) evidence.append(el("div", { class: "expert-support" }, experts));
+      // Curators' votes on each part of each support (#45); a curator can vote too.
+      const user = currentUser();
+      fillVotes(spec, article, result.body.support_votes || [], {
+        user,
+        onVote: async (item, aspect, value, note) => {
+          const values = { [voteField.name]: value, ...(note && noteField ? { [noteField.name]: note } : {}) };
+          const sent = await castVote(config, spec, user, record[spec.key], { record, item, aspect, values });
+          if (!sent.ok) return sent.body.detail || `The vote failed (HTTP ${sent.status}).`;
+          await loadHistory();
+          return null;
+        },
+      });
       // The status in this build may predate recent sign-offs; show the live one.
       const column = spec.columns.find((c) => c.name === spec.status);
       const cell = article.querySelector(`dd[data-column="${spec.status}"]`);

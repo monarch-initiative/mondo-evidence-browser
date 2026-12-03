@@ -59,6 +59,10 @@
 #   browser_support: supports|disputes  on a sign-off option: a curator's current review
 #                                 with it shows under the evidence as that class's
 #                                 browser_support (e.g. expert knowledge)
+#   browser_role: <part>          on a value of the vote aspect enum: the part of a box
+#                                 the vote is about (mapping: the arrow from the source's
+#                                 term to the Mondo term; source_assertion: what the
+#                                 source asserts), next to which its thumbs are drawn
 #
 # Class annotations:
 #   browser_root: true            the class whose instances are the records
@@ -75,6 +79,11 @@
 #   browser_support: "<title>"    on the history class: curators' current reviews whose
 #                                 outcome has browser_support are evidence, shown under
 #                                 that title
+#   browser_vote_form: <Enum>     the class whose slots make the form for agreeing or
+#                                 disagreeing with one part of one support (#45); <Enum>
+#                                 names the parts (aspects) a vote can be about
+#   browser_votes: "<a> <a>"      on an evidence item class: the aspects of each item that
+#                                 curators can vote on (values of the vote aspect enum)
 #   browser_renderer: mapping|line|score  draw instances with that renderer (anything
 #                                 else, or none, gets the generic view); score draws each
 #                                 line's contribution above the generic view
@@ -544,6 +553,74 @@ classes:
         annotations:
           browser_role: replaces
 
+  SupportVote:
+    description: >-
+      A curator's agreement or disagreement with one part of one support: a source's
+      mapping to the Mondo term, or what the source asserts (#45), apart from signing
+      off the statement. The 👍 / 👎 on each box come from this class.
+    annotations:
+      browser_vote_form: SupportAspect
+    attributes:
+      vote:
+        title: Vote
+        range: SupportVoteOutcome
+        required: true
+        annotations:
+          browser_quick: agree disagree
+      note:
+        title: Note
+        description: Optional, why (e.g. "DO's synonym is broad, not exact").
+        annotations:
+          browser_widget: textarea
+          browser_role: rationale
+
+  SupportVoteDecision:
+    is_a: SupportVote
+    description: >-
+      A recorded vote on one part of one support. Kept in the decision store with the
+      sign-offs, append-only, but not a sign-off: it does not count towards the record's
+      review status, and the score stays mondo-ai's. Each curator has one current vote
+      per part of each support; a later one replaces theirs.
+    attributes:
+      decision_id:
+        identifier: true
+        title: Vote
+      format:
+        title: Vote format
+        required: true
+      packet_id:
+        title: Record
+        required: true
+      packet_version:
+        title: Version voted on
+        required: true
+        description: The record version the curator saw (D-051).
+      score:
+        title: Score voted on
+        range: DecisionScore
+        inlined: true
+        required: true
+      item_id:
+        title: Support
+        required: true
+        description: The evidence item (a source's claim) the vote is about.
+      aspect:
+        title: About
+        range: SupportAspect
+        required: true
+      curator:
+        title: Curator
+        range: Curator
+        inlined: true
+        required: true
+      decided_at:
+        title: Voted at
+        range: datetime
+        required: true
+      replaces:
+        title: Replaces
+        description: The same curator's earlier vote on this part, which stays on record.
+
   DecisionStatement:
     description: The statement a decision is about.
     attributes:
@@ -633,6 +710,7 @@ classes:
     annotations:
       browser_overlay: true
       browser_renderer: mapping
+      browser_votes: mapping assertion  # #45: 👍 / 👎 on each, as on slide 3
     slot_usage: &source_claim
       id:
         annotations:
@@ -664,6 +742,7 @@ classes:
     annotations:
       browser_overlay: true
       browser_renderer: mapping
+      browser_votes: mapping assertion
     slot_usage: *source_claim
 
   SourceSubclassView:
@@ -673,6 +752,7 @@ classes:
     annotations:
       browser_overlay: true
       browser_renderer: mapping
+      browser_votes: mapping assertion
     slot_usage: *source_claim
 
   MappingStepView:
@@ -776,6 +856,34 @@ enums:
       deferred:
         title: Defer
         description: Undecided; back in the curation queue.
+
+  SupportVoteOutcome:
+    description: A vote on one part of one support (#45).
+    permissible_values:
+      agree:
+        title: Agree
+        annotations:
+          browser_support: supports
+      disagree:
+        title: Disagree
+        annotations:
+          browser_support: disputes
+
+  SupportAspect:
+    description: The parts of a source's support a curator can agree or disagree with (#45).
+    permissible_values:
+      mapping:
+        title: The mapping
+        description: The source's term is the Mondo term (the arrow between them).
+        annotations:
+          browser_role: mapping
+      assertion:
+        title: What the source asserts
+        description: >-
+          What the source says about its term, e.g. that a synonym is exact ("we disagree
+          with DO that their synonym is exact").
+        annotations:
+          browser_role: source_assertion
 
   ReviewStatus:
     description: Workflow status of a record.

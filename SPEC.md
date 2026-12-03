@@ -311,7 +311,7 @@ Sabrina Toro, 13 Nov (reply): example: we disagree with DO that their synonym is
 | "Supported by:" boxes, one per source, showing the mapping and the source's synonym | Done: #6. One box per evidence line: the source, which way and how strongly, what the line says, the source's record ⟷ the Mondo term, and what the source asserts; the rest under "Full evidence". |
 | The curator's ORCID as "expert knowledge" support | Done (#43): a current Agree or Disagree shows as an Expert knowledge box under Supported by, with the ORCID and rationale. |
 | "Add support" (a PMID, "Reported in literature", "Confirmed by" an ORCID) | Open: #44. |
-| 👍 / 👎 on the mapping and on the synonym, per source | Open: #45. |
+| 👍 / 👎 on the mapping and on the synonym, per source | Done (#45): each box has 👍 / 👎 on the mapping and on what the source asserts, with a tally, who voted and an optional note. Shown only: the score and the record's status are unchanged. |
 
 ## 5. Meeting with Sabrina: notes (2026-11)
 
@@ -333,7 +333,7 @@ Yasemin's notes from meeting Sabrina about the proposal, word for word:
 | The synonym appears nowhere else on the page | Done: #6 (the heading and each box). |
 | Agreeing that it is a synonym becomes part of the support (the ORCID, expert knowledge) | Done (#43): shown as a supporting Expert knowledge box; a Disagree shows as a disputing one. Not yet counted in the score. |
 | Add support, e.g. a PMID, confirmed by the ORCID | Open: #44. |
-| Agree or disagree with the mapping, and with the source term's synonym | Open: #45. |
+| Agree or disagree with the mapping, and with the source term's synonym | Done (#45): one vote per curator per part of each support. Whether a disagreement should weaken the line in the score, or be reported to the source, is still open. |
 | On the main page, "I agree" or "I disagree" with the statement | Done: #15, [PR #27](https://github.com/monarch-initiative/mondo-evidence-browser/pull/27). |
 
 ## 6. Decisions made

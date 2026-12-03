@@ -20,12 +20,54 @@ from mondo_evidence_browser.score import ScoreResult, score_packet
 OPEN_STATUSES = ("unreviewed", "stale", "deferred")
 """Review statuses that put a record in the curation queue (deferred: D-053)."""
 
+VOTE_FORMAT = "mondo-evidence-browser/support-vote/v1"
+"""The format of a vote on one part of one support (#45), kept with the sign-offs."""
+
+
+def is_vote(decision: Mapping[str, Any]) -> bool:
+    """Whether a stored decision is a vote on a support rather than a sign-off.
+
+    >>> is_vote({"format": VOTE_FORMAT}), is_vote({"outcome": "accepted"})
+    (True, False)
+    """
+    return decision.get("format") == VOTE_FORMAT
+
+
+def sign_offs(decisions: Iterable[Mapping[str, Any]]) -> list[Mapping[str, Any]]:
+    """The sign-offs among a record's decisions, leaving out votes on its supports."""
+    return [d for d in decisions if not is_vote(d)]
+
+
+def current_votes(
+    decisions: Iterable[Mapping[str, Any]], version: str, rule_version: str | None
+) -> list[dict[str, Any]]:
+    """Each curator's current vote on each part of each support (#45), oldest first,
+    and whether it was given on an older version.
+
+    >>> v = {"format": VOTE_FORMAT, "curator": {"orcid": "ana"}, "item_id": "pc/1",
+    ...      "aspect": "mapping", "vote": "agree", "packet_version": "v_1",
+    ...      "score": {"rule_version": "r1"}}
+    >>> later = {**v, "vote": "disagree"}
+    >>> [(c["vote"], c["out_of_date"]) for c in current_votes([v, later], "v_1", "r1")]
+    [('disagree', False)]
+    """
+    current: dict[tuple[Any, ...], Mapping[str, Any]] = {}
+    for vote in filter(is_vote, decisions):
+        who = ((vote.get("curator") or {}).get("orcid"), vote["item_id"], vote["aspect"])
+        current.pop(who, None)
+        current[who] = vote
+    return [
+        {**vote, "out_of_date": not _on_version(vote, version, rule_version)}
+        for vote in current.values()
+    ]
+
 
 def current_reviews(decisions: Iterable[Mapping[str, Any]]) -> list[Mapping[str, Any]]:
     """Each curator's current review of a record: their latest decision (#16).
 
     ``decisions`` are a record's decisions, oldest first. A curator's later decision
-    replaces their earlier one; other curators' reviews stand.
+    replaces their earlier one; other curators' reviews stand. Votes on the record's
+    supports (#45) are not reviews of it.
 
     >>> d = [{"curator": {"orcid": "ana"}, "outcome": "accepted"},
     ...      {"curator": {"orcid": "ben"}, "outcome": "rejected"},
@@ -34,7 +76,7 @@ def current_reviews(decisions: Iterable[Mapping[str, Any]]) -> list[Mapping[str,
     [('ben', 'rejected'), ('ana', 'deferred')]
     """
     current: dict[Any, Mapping[str, Any]] = {}
-    for decision in decisions:
+    for decision in sign_offs(decisions):
         who = (decision.get("curator") or {}).get("orcid")
         current.pop(who, None)
         current[who] = decision

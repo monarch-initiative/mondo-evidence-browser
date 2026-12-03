@@ -432,3 +432,29 @@ def test_support_must_say_which_way(tmp_path: Path) -> None:
 
     with pytest.raises(SpecError, match="supports or disputes"):
         build_view_spec(_edit(_schema_copy(tmp_path), edit))
+
+
+def test_a_support_can_be_agreed_or_disagreed_with_in_parts(spec: dict[str, Any]) -> None:
+    """#45 (slide 3): 👍 / 👎 on the mapping and on what the source asserts, per box."""
+    vote = spec["vote"]
+    assert vote["class"] == "SupportVote"
+    fields = {f["name"]: f for f in vote["fields"]}
+    assert list(fields) == ["vote", "note"]
+    assert fields["vote"]["quick"] == ["agree", "disagree"]
+    assert fields["vote"]["required"] and not fields["note"]["required"]
+    assert fields["note"]["widget"] == "textarea"
+    assert [(a["value"], a["role"]) for a in vote["aspects"]] == [
+        ("mapping", "mapping"),
+        ("assertion", "source_assertion"),
+    ]
+    for view in ("SourceSynonymView", "SourceMappingView", "SourceSubclassView"):
+        assert spec["classes"][view]["votes"] == ["mapping", "assertion"]
+    assert spec["classes"]["EvidenceLineView"]["votes"] == []
+
+
+def test_votes_name_aspects_the_vote_form_knows(tmp_path: Path) -> None:
+    def edit(d: dict[str, Any]) -> None:
+        d["classes"]["SourceSynonymView"]["annotations"]["browser_votes"] = "mapping wording"
+
+    with pytest.raises(SpecError, match="wording"):
+        build_view_spec(_edit(_schema_copy(tmp_path), edit))

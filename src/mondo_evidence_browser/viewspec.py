@@ -54,8 +54,10 @@ CLASS_ANNOTATIONS = {
     "browser_renderer",
     "browser_reviewer",
     "browser_support",
+    "browser_vote_form",
+    "browser_votes",
 }
-ENUM_VALUE_ANNOTATIONS = {"browser_meaning", "browser_title", "browser_support"}
+ENUM_VALUE_ANNOTATIONS = {"browser_meaning", "browser_title", "browser_support", "browser_role"}
 
 NUMBER_TYPES = {"float", "double", "decimal"}
 CURIE_TYPES = {"uriorcurie", "uri", "curie"}
@@ -254,6 +256,7 @@ class _Builder:
             "renderer": ann.get("browser_renderer"),
             "reviewer_template": ann.get("browser_reviewer"),
             "support_title": ann.get("browser_support"),
+            "votes": str(ann.get("browser_votes", "")).split(),
             "description": cls.description,
             "ancestors": list(self.sv.class_ancestors(name))[1:],
             "slots": [self.slot_entry(s) for s in self.sv.class_induced_slots(name)],
@@ -329,13 +332,16 @@ class _Builder:
         }
 
 
-def _marked_classes(sv: SchemaView) -> tuple[str, str | None, str | None, str | None]:
-    """The root, form, history and explained classes."""
+def _marked_classes(
+    sv: SchemaView,
+) -> tuple[str, str | None, str | None, str | None, str | None]:
+    """The root, form, history, explained and vote form classes."""
     marked: dict[str, list[str]] = {
         "browser_root": [],
         "browser_form": [],
         "browser_history": [],
         "browser_explain": [],
+        "browser_vote_form": [],
     }
     for name in sv.all_classes():
         ann = _annotations(sv.get_class(name), CLASS_ANNOTATIONS)
@@ -345,14 +351,12 @@ def _marked_classes(sv: SchemaView) -> tuple[str, str | None, str | None, str | 
     roots = marked["browser_root"]
     if len(roots) != 1:
         raise SpecError(f"exactly one class needs browser_root: true, found {roots or 'none'}")
-    for key in ("browser_form", "browser_history", "browser_explain"):
+    singles = ("browser_form", "browser_history", "browser_explain", "browser_vote_form")
+    for key in singles:
         if len(marked[key]) > 1:
-            raise SpecError(f"at most one class may have {key}: true, found {marked[key]}")
-    form, history, explain = (
-        marked[k][0] if marked[k] else None
-        for k in ("browser_form", "browser_history", "browser_explain")
-    )
-    return roots[0], form, history, explain
+            raise SpecError(f"at most one class may have {key}, found {marked[key]}")
+    form, history, explain, vote = (marked[k][0] if marked[k] else None for k in singles)
+    return roots[0], form, history, explain, vote
 
 
 def _history_title(sv: SchemaView, history_class: str | None) -> str | None:
@@ -401,6 +405,80 @@ def _enum_values(sv: SchemaView, name: str) -> list[dict[str, Any]]:
     ]
 
 
+def _form_fields(
+    sv: SchemaView, builder: _Builder, form_class: str, columns: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """The fields of a form class (the sign-off form, the vote form), checked."""
+    fields = []
+    column_names = {c["name"] for c in columns}
+    for slot in sv.class_induced_slots(form_class):
+        entry = builder.slot_entry(slot)
+        ann = _annotations(slot, SLOT_ANNOTATIONS)
+        widget = ann.get("browser_widget") or ("select" if entry["kind"] == "enum" else "text")
+        options = _enum_values(sv, slot.range) if entry["kind"] == "enum" else None
+        quick = str(ann.get("browser_quick", "")).split()
+        unknown = [q for q in quick if q not in {o["value"] for o in options or []}]
+        if unknown:
+            raise SpecError(
+                f"browser_quick on {slot.name} names {', '.join(unknown)}, "
+                "which are not options of the field"
+            )
+        for option in options or []:
+            if option["support"] not in (None, "supports", "disputes"):
+                raise SpecError(
+                    f"browser_support of {option['value']} must be supports or disputes, "
+                    f"got {option['support']!r}"
+                )
+            missing = [
+                p
+                for p in _template_paths(option["meaning"])
+                if p.replace(".", "__") not in column_names
+            ]
+            if missing:
+                raise SpecError(
+                    f"browser_meaning of {option['value']} uses {', '.join(missing)}, "
+                    "which the table has no column for"
+                )
+        fields.append({**entry, "widget": widget, "options": options, "quick": quick})
+    return fields
+
+
+def _vote_spec(
+    sv: SchemaView, builder: _Builder, vote_class: str, columns: list[dict[str, Any]]
+) -> dict[str, Any]:
+    """The vote form (#45): its fields, and the aspects of a support a vote can be about,
+    each with the part of the box (browser_role) its thumbs go next to. Every evidence
+    item class's browser_votes must name those aspects."""
+    aspect_enum = str(
+        _annotations(sv.get_class(vote_class), CLASS_ANNOTATIONS)["browser_vote_form"]
+    )
+    if aspect_enum not in sv.all_enums():
+        raise SpecError(f"browser_vote_form of {vote_class} must name an enum, not {aspect_enum!r}")
+    aspects = [
+        {**value, "role": _annotations(pv, ENUM_VALUE_ANNOTATIONS).get("browser_role")}
+        for value, pv in zip(
+            _enum_values(sv, aspect_enum),
+            (sv.get_enum(aspect_enum).permissible_values or {}).values(),
+            strict=True,
+        )
+    ]
+    known = {a["value"] for a in aspects}
+    for name in sv.all_classes():
+        votes = str(_annotations(sv.get_class(name), CLASS_ANNOTATIONS).get("browser_votes", ""))
+        unknown = [v for v in votes.split() if v not in known]
+        if unknown:
+            raise SpecError(
+                f"browser_votes on {name} names {', '.join(unknown)}, which {aspect_enum} "
+                f"does not have ({', '.join(sorted(known))})"
+            )
+    return {
+        "class": vote_class,
+        "fields": _form_fields(sv, builder, vote_class, columns),
+        "aspect_enum": aspect_enum,
+        "aspects": aspects,
+    }
+
+
 def _template_paths(template: str | None) -> list[str]:
     """The record paths a template names.
 
@@ -422,7 +500,7 @@ def build_view_spec(schema_path: Path = SCHEMA_PATH) -> dict[str, Any]:
     sv = SchemaView(str(schema_path))
     _check_slot_usage(sv)
     builder = _Builder(sv)
-    root, form_class, history_class, explain_class = _marked_classes(sv)
+    root, form_class, history_class, explain_class, vote_class = _marked_classes(sv)
 
     keys, tabs, statuses = [], [], []
     for slot in sv.class_induced_slots(root):
@@ -460,40 +538,12 @@ def build_view_spec(schema_path: Path = SCHEMA_PATH) -> dict[str, Any]:
     if statuses and statuses[0] not in [c["name"] for c in columns]:
         raise SpecError(f"browser_status slot {statuses[0]} must also be a browser_column")
 
-    form = None
-    if form_class is not None:
-        fields = []
-        for slot in sv.class_induced_slots(form_class):
-            entry = builder.slot_entry(slot)
-            ann = _annotations(slot, SLOT_ANNOTATIONS)
-            widget = ann.get("browser_widget") or ("select" if entry["kind"] == "enum" else "text")
-            options = _enum_values(sv, slot.range) if entry["kind"] == "enum" else None
-            quick = str(ann.get("browser_quick", "")).split()
-            unknown = [q for q in quick if q not in {o["value"] for o in options or []}]
-            if unknown:
-                raise SpecError(
-                    f"browser_quick on {slot.name} names {', '.join(unknown)}, "
-                    "which are not options of the field"
-                )
-            column_names = {c["name"] for c in columns}
-            for option in options or []:
-                if option["support"] not in (None, "supports", "disputes"):
-                    raise SpecError(
-                        f"browser_support of {option['value']} must be supports or disputes, "
-                        f"got {option['support']!r}"
-                    )
-                missing = [
-                    p
-                    for p in _template_paths(option["meaning"])
-                    if p.replace(".", "__") not in column_names
-                ]
-                if missing:
-                    raise SpecError(
-                        f"browser_meaning of {option['value']} uses {', '.join(missing)}, "
-                        "which the table has no column for"
-                    )
-            fields.append({**entry, "widget": widget, "options": options, "quick": quick})
-        form = {"class": form_class, "fields": fields}
+    form = (
+        {"class": form_class, "fields": _form_fields(sv, builder, form_class, columns)}
+        if form_class is not None
+        else None
+    )
+    vote = _vote_spec(sv, builder, vote_class, columns) if vote_class is not None else None
 
     # Overlays: browser subclasses that add display hints to imported classes; the
     # front end shows any instance of the parent as the overlay.
@@ -520,6 +570,7 @@ def build_view_spec(schema_path: Path = SCHEMA_PATH) -> dict[str, Any]:
         "classes": {name: builder.class_entry(name) for name in sorted(sv.all_classes())},
         "enums": {name: _enum_values(sv, name) for name in sorted(sv.all_enums())},
         "form": form,
+        "vote": vote,
         "history": history_class,
         "history_title": _history_title(sv, history_class),
         "status": statuses[0] if statuses else None,
