@@ -800,3 +800,6 @@ button.vote-disputes[aria-pressed="true"] { background: var(--neg-soft); border-
 td.term-statement { min-width: 16rem; max-width: 32rem; }
 .term-sentence { display: block; font-weight: 550; overflow-wrap: anywhere; }
 .term-verdict { display: block; margin-top: 2px; font-size: 0.84rem; color: var(--muted); }
+/* A term's Mondo synonyms that no evidence record backs (#23). */
+.mondo-only-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.mondo-only-list li { padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); }

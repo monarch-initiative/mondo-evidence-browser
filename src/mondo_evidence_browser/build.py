@@ -24,7 +24,7 @@ from mondo_evidence_browser.index import EvidenceIndex, build_index
 from mondo_evidence_browser.links import LinksError, load_links
 from mondo_evidence_browser.lookup import LookupWriter
 from mondo_evidence_browser.model import statement_key
-from mondo_evidence_browser.mondo import MondoRelease
+from mondo_evidence_browser.mondo import SCOPE_PREDICATES, SCOPES, MondoRelease, normalise_text
 from mondo_evidence_browser.records import RecordBuilder, resource_names
 from mondo_evidence_browser.score import ScoreMismatch, gauge_bands
 from mondo_evidence_browser.viewspec import SCHEMA_PATH, build_view_spec
@@ -273,6 +273,9 @@ def build(cfg: BuildConfig) -> BuildReport:
     names: dict[str, str] = {}
     rules: dict[str, str] = {}
     bands: set[tuple[str, ...]] = set()
+    # Each IN_MONDO synonym record's (term, normalised text, scope), compared as
+    # membership is, so the term page can list the synonyms no record backs (#23).
+    backed: set[tuple[str, str, str]] = set()
 
     def records() -> Iterator[dict[str, Any]]:
         for file_name, number, raw in _packets(cfg.store_dir):
@@ -315,6 +318,10 @@ def build(cfg: BuildConfig) -> BuildReport:
                 )
             seen[key] = (len(files) - 1, number, digest)
             lookups.add(key, record)
+            statement = record["statement"]
+            scope = SCOPES.get(statement["predicate"]["code"])
+            if scope and record.get("mondo_membership") == "IN_MONDO":
+                backed.add((statement["subject"], normalise_text(str(statement["object"])), scope))
             yield record
         # Read by the index once every record is in (its metadata is written last).
         provenance["rule_id"] = ", ".join(sorted(rules))
@@ -329,7 +336,12 @@ def build(cfg: BuildConfig) -> BuildReport:
     # build that stops leaves the index (which the service reads) and the site as they were.
     cfg.index_path.parent.mkdir(parents=True, exist_ok=True)
     building = cfg.index_path.with_name(cfg.index_path.name + ".building")
-    report.records = build_index(building, records(), spec, provenance)
+
+    def unbacked() -> Iterator[tuple[str, str, str]]:
+        for term, scope, text in mondo.unbacked_synonyms(backed):
+            yield term, SCOPE_PREDICATES[scope], text
+
+    report.records = build_index(building, records(), spec, provenance, unbacked)
     if report.records == 0:
         building.unlink()
         if report.skipped:

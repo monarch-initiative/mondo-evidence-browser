@@ -1,7 +1,9 @@
 """Mondo membership: is a statement already asserted in the Mondo release?
 
 ``tests/fixtures/mondo_subset.obo`` holds the real stanzas, from Mondo release
-2026-10-06, of every term the packet fixture is about.
+2026-10-06, of every term the packet fixture is about, plus one synonym line marked as
+added for tests: "Charcot disease" also as a RELATED synonym of MONDO:0004976, so one
+text is there under two scopes (#23).
 """
 
 from pathlib import Path
@@ -89,3 +91,32 @@ def test_omim_phenotypic_series_match_either_way() -> None:
 
     assert mapping_id("OMIM:PS105400") == mapping_id("OMIMPS:105400") == "omimps:105400"
     assert mapping_id("icd10cm:E72.21") == mapping_id("ICD10CM:E72.21")
+
+
+def test_a_synonym_keeps_its_text_as_mondo_writes_it(mondo: MondoRelease) -> None:
+    """#23: the term page lists Mondo's own synonyms, so the release keeps their text."""
+    term = mondo.terms["MONDO:0008814"]
+    assert term.synonym_text[("arginase-1 deficiency", "EXACT")] == "Arginase-1 Deficiency"
+
+
+def test_synonyms_no_record_backs(mondo: MondoRelease) -> None:
+    """#23: a term's synonyms that no IN_MONDO record has, compared as membership is
+    (text after case folding and whitespace, and scope). The label is the term's name,
+    not a synonym to back."""
+    backed = {
+        ("MONDO:0008814", "hyperargininemia", "EXACT"),
+        ("MONDO:0008814", "argininemia", "EXACT"),
+        ("MONDO:0004976", "charcot disease", "EXACT"),  # not its RELATED twin
+        ("MONDO:0004976", "als", "EXACT"),
+        ("MONDO:0004976", "lou gehrig disease", "EXACT"),
+    }
+    found = sorted(mondo.unbacked_synonyms(backed))
+    assert ("MONDO:0008814", "EXACT", "Arginase-1 Deficiency") in found
+    assert ("MONDO:0004976", "RELATED", "Charcot disease") in found
+    assert ("MONDO:0004976", "EXACT", "Charcot disease") not in found
+    assert not [f for f in found if f[0] == "MONDO:0008814" and f[2] == "hyperargininemia"]
+    # Not the label, which Mondo also lists as an exact synonym.
+    assert ("MONDO:0008814", "EXACT", "arginase deficiency") not in found
+    # A term no record is about has all its synonyms listed.
+    mitral = [f for f in found if f[0] == "MONDO:0004910"]
+    assert ("MONDO:0004910", "EXACT", "floppy mitral valve") in mitral

@@ -3,7 +3,8 @@
 // Mondo or OLS can link to. Each row says its statement without the subject, which is
 // the page's term, and its verdict line (#24: the view spec's term_page). Rows come
 // from the index's term table, clustered on term, tab and order, so a term with
-// thousands of records still reads a few pages.
+// thousands of records still reads a few pages. Under the records, the term's Mondo
+// synonyms that no record backs (#23), said the way the rows are.
 
 import { renderWho } from "./auth.js";
 import { ident, loadSite, openDb, readMeta } from "./db.js";
@@ -30,6 +31,28 @@ function sentence(spec, row) {
     .map((c) => row[c])
     .filter((v) => v !== null && v !== undefined && v !== "")
     .join(" ");
+}
+
+// The term's Mondo synonyms no evidence record backs (#23), from the index's table of
+// them (one lookup on the term), each said as a row would be: its predicate picks the
+// sentence, and its text is the statement's value (browser_role: value).
+async function mondoOnly(spec, db, meta, id) {
+  const page = spec.term_page;
+  const value = spec.roles?.value;
+  if (!meta.mondo_synonyms || !page.path || !value) return null;
+  const rows = await db.query(`SELECT predicate, text FROM ${ident(meta.mondo_synonyms)} WHERE term = ?`, [id]);
+  if (!rows.length) return null;
+  const order = Object.keys(page.templates);
+  const rank = (p) => (order.includes(p) ? order.indexOf(p) : order.length);
+  rows.sort((a, b) => rank(a.predicate) - rank(b.predicate) || a.text.localeCompare(b.text));
+  const said = rows.map((r) => sentence(spec, { [page.path.join("__")]: r.predicate, [value.join("__")]: r.text }));
+  return el(
+    "section",
+    { class: "panel mondo-only" },
+    el("h2", {}, "In Mondo, no evidence record ", el("span", { class: "count" }, `(${rows.length.toLocaleString()})`)),
+    el("p", { class: "muted" }, "Synonyms this term has in the Mondo release that no evidence record here backs."),
+    el("ul", { class: "mondo-only-list" }, said.map((text) => el("li", {}, el("span", { class: "term-sentence" }, text)))),
+  );
 }
 
 function table(spec, columns, rows) {
@@ -98,6 +121,7 @@ async function main() {
       const count = rows.length < LIMIT ? rows.length : (await db.query(`SELECT count(*) AS n FROM ${from} WHERE ${where}`, [id, tab.value]))[0].n;
       found.push({ tab, rows, count });
     }
+    const unbacked = id ? await mondoOnly(spec, db, meta, id) : null;
     status.remove();
     const total = found.reduce((sum, f) => sum + f.count, 0);
     const label = labelColumn ? found.flatMap((f) => f.rows).find((r) => r[labelColumn.name])?.[labelColumn.name] : null;
@@ -110,6 +134,7 @@ async function main() {
         crumbs,
         el("h1", {}, idPart),
         el("p", {}, id ? `No evidence records for ${id} in this index (${meta.record_count.toLocaleString()} records, built ${meta.built_at}).` : "No Mondo term was given."),
+        unbacked,
         el("p", {}, el("a", { href: "index.html" }, "Back to the records")),
       );
       return;
@@ -135,6 +160,7 @@ async function main() {
             : null,
         ),
       ),
+      unbacked,
     );
     recentStatuses(config).then((live) => applyLive(article, spec, live));
   } catch (error) {

@@ -19,6 +19,10 @@
   the columns it shows, the fields its sentence names and the verdict line), clustered
   on ``(term, tab, row)`` with rows in the default order, so a term page reads one tab's
   top rows as one run of pages and never touches ``records`` (#24).
+- ``mondo_synonyms``: each Mondo term's synonyms that no evidence record backs (#23),
+  as ``(term, predicate, text)``, clustered on the term, for its term page. Not rows of
+  ``records``: they are not evidence records, and would change the tabs, counts,
+  filters and search.
 - ``aliases``: ids records had in an older packet format (``browser_role:
   previous_ids``) and the record that has their statement now, so old links resolve.
 - ``meta``: counts per tab, per filter value and per combination of filter values,
@@ -35,7 +39,7 @@ import os
 import sqlite3
 import zlib
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -118,6 +122,9 @@ def _unpack(blob: bytes) -> dict[str, Any]:
 
 ALIAS_TABLE = "aliases"
 """Earlier record ids and the record that has their statement now."""
+
+MONDO_SYNONYMS = "mondo_synonyms"
+"""Each Mondo term's synonyms that no evidence record backs (#23)."""
 
 TERM_TABLE = "term_rows"
 """A term page's rows: clustered on the record's Mondo term, tab and default order, so
@@ -261,9 +268,12 @@ def build_index(
     records: Iterable[Mapping[str, Any]],
     spec: Mapping[str, Any],
     provenance: Mapping[str, Any],
+    unbacked_synonyms: Callable[[], Iterable[tuple[str, str, str]]] | None = None,
 ) -> int:
     """Write a fresh index for ``records`` at ``path``; returns the record count.
 
+    ``unbacked_synonyms``, called once every record is in, gives each Mondo term's
+    synonyms no record backs as ``(term, predicate, text)`` (#23), for the term page.
     The file is built next to ``path`` and moved into place when complete.
     """
     layout = _Layout(spec)
@@ -339,6 +349,15 @@ def build_index(
             )
         writer.execute(fts_insert, (rowid, *fts_values))
     conn.execute("DROP TABLE staging")
+    if unbacked_synonyms is not None:
+        conn.execute(
+            f"CREATE TABLE {_q(MONDO_SYNONYMS)} (term TEXT NOT NULL, predicate TEXT NOT NULL, "
+            "text TEXT NOT NULL, PRIMARY KEY (term, predicate, text)) WITHOUT ROWID"
+        )
+        conn.executemany(
+            f"INSERT OR IGNORE INTO {_q(MONDO_SYNONYMS)} VALUES (?, ?, ?)",
+            sorted(unbacked_synonyms()),
+        )
     filter_values: dict[str, dict[str, Counter[str]]] = defaultdict(lambda: defaultdict(Counter))
     for (tab, values), n in combos.items():
         for c, value in zip(filters, values, strict=True):
@@ -367,6 +386,7 @@ def build_index(
         "filter_indexes": {c["name"]: filter_index(c["name"]) for c in filters},
         "term_column": layout.term_column,
         "term_table": TERM_TABLE if layout.term_column else None,
+        "mondo_synonyms": MONDO_SYNONYMS if unbacked_synonyms is not None else None,
         "term_columns": layout.term_names if layout.term_column else None,
         "alias_table": ALIAS_TABLE if layout.previous_ids else None,
         "filter_combos": {

@@ -638,6 +638,7 @@ subset: rare
 synonym: "ALS" EXACT ABBREVIATION [DOID:332, NCIT:C34373, Orphanet:803]
 synonym: "amyotrophic lateral sclerosis" EXACT [DOID:332, ICD10CM:G12.21, icd11.foundation:1982355687, NCIT:C34373, Orphanet:803] {OMO:0002001="https://w3id.org/information-resource-registry/clingen"}
 synonym: "Charcot disease" EXACT [Orphanet:803]
+synonym: "Charcot disease" RELATED [] ! not in Mondo: one text under two scopes, for tests (#23)
 synonym: "Lou Gehrig disease" EXACT [NCIT:C34373, Orphanet:803]
 xref: birnlex:12566 {source="EFO:0000253"}
 xref: DOID:332 {source="EFO:0000253", source="MONDO:equivalentTo"}

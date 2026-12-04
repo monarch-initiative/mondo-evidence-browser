@@ -414,3 +414,38 @@ def test_sign_offs_on_earlier_record_ids_carry_over_by_statement(tmp_path: Path)
     assert record["review_status"] == "stale"
     # A statement the new store no longer has keeps its decision, attached to nothing.
     assert report.unmatched_decisions == 1
+
+
+def test_the_index_lists_mondo_synonyms_no_record_backs(tmp_path: Path) -> None:
+    """#23: each term's Mondo synonyms that no IN_MONDO record has, in a table of their
+    own (not records: they would change the tabs, counts, filters and search), read
+    with one lookup on the term."""
+    import sqlite3
+
+    build(config(tmp_path))
+    index = tmp_path / "var" / "evidence.db"
+    meta = EvidenceIndex(index).meta()
+    table = meta["mondo_synonyms"]
+    conn = sqlite3.connect(index)
+
+    def unbacked(term: str) -> list[tuple[str, str]]:
+        query = f'SELECT predicate, text FROM "{table}" WHERE term = ?'
+        return sorted(conn.execute(query, (term,)))
+
+    exact, related = "oboInOwl:hasExactSynonym", "oboInOwl:hasRelatedSynonym"
+    # Its records back "argininemia" and "hyperargininemia"; "arginase deficiency" is
+    # its label.
+    assert unbacked("MONDO:0008814") == [(exact, "Arginase-1 Deficiency")]
+    # "Charcot disease" is backed as an exact synonym, not as a related one.
+    assert unbacked("MONDO:0004976") == [(related, "Charcot disease")]
+    # A term no record is about still has its synonyms listed.
+    assert (exact, "floppy mitral valve") in unbacked("MONDO:0004910")
+    plan = " ".join(
+        row[3]
+        for row in conn.execute(
+            f'EXPLAIN QUERY PLAN SELECT predicate, text FROM "{table}" WHERE term = ?', ("x",)
+        )
+    )
+    assert "SEARCH" in plan and "SCAN" not in plan
+    # Not records: the tabs and their counts are as they were.
+    assert meta["record_count"] == 24
