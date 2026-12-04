@@ -45,6 +45,9 @@ ruff. `just test-unit` and `just test-browser` run each half on its own.
     (14,200 / 14,624), mappings 32,646 (30,396 / 2,250).
 - **A lazy, sortable table**, sorted by inclusion score by default. Columns, sortable
   columns, filters and search all come from the schema.
+  - Expanding a row shows what the record page opens with: the statement as a sentence
+    and its verdict line, then the evidence. The table itself stays columns, for
+    scanning, sorting and filtering; the sentence is read only for the row opened.
   - For every sortable column the index stores each row's rank within its tab, with
     its own index. Any page of any sort order is a range read of that index, whatever
     its depth, and a direct link to page 10,000 costs the same as page 1.

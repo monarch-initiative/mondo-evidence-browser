@@ -301,6 +301,8 @@ button.expand[aria-expanded="true"] .chevron { transform: rotate(90deg); }
 .records tr.preview > td { background: var(--panel-2); padding: 14px 16px 18px; }
 .records tr.preview:hover td { background: var(--panel-2); }
 .preview-body { display: grid; gap: 14px; min-width: 0; }
+.preview-statement { margin: 0; font-weight: 600; font-size: 1rem; overflow-wrap: anywhere; }
+.preview-verdict { margin: -10px 0 0; color: var(--ink-2); font-size: 0.92rem; max-width: 75ch; }
 .preview-item h4 { margin: 0 0 8px; font-size: 0.9rem; }
 .preview-item ol.cards { grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); }
 .preview-open { margin: 0; font-weight: 600; }

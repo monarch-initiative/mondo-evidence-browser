@@ -822,9 +822,14 @@ export function recordHeading(spec, record) {
 export function renderPreview(spec, record, href) {
   const items = spec.preview || [];
   const ctx = recordContext(spec, record);
+  // What the record page opens with: the statement as a sentence (its heading) and the
+  // verdict line (browser_role: lede), read only when a row is opened.
+  const lede = spec.lede ? getPath(record, spec.lede) : null;
   return el(
     "div",
     { class: "preview-body" },
+    el("p", { class: "preview-statement" }, recordHeading(spec, record)),
+    isEmpty(lede) ? null : el("p", { class: "preview-verdict" }, String(lede)),
     items.map((item) => {
       const value = getPath(record, item.path);
       if (isEmpty(value)) return null;

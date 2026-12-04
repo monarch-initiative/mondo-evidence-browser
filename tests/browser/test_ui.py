@@ -10,6 +10,7 @@ from urllib.parse import parse_qs, quote, urlparse
 import pytest
 from playwright.sync_api import Locator, Page, Route, expect
 
+from mondo_evidence_browser.index import EvidenceIndex
 from mondo_evidence_browser.viewspec import build_view_spec
 from tests.browser.conftest import Site
 from tests.orcid import CLIENT_ID, id_token
@@ -479,6 +480,14 @@ def test_rows_expand_to_preview_the_record(page: Page, site: Site) -> None:
     expect(toggle).to_have_attribute("aria-expanded", "true")
     preview = page.locator(f"tr.preview[data-key='{PACKET}']")
     expect(preview).to_be_visible()
+    # It opens with what the record page opens with: the statement as a sentence, with
+    # the subject (rows are about different terms), and the verdict line under it.
+    expect(preview.locator(".preview-statement")).to_have_text(
+        "“hyperargininemia” is an exact synonym of arginase deficiency (MONDO:0008814)"
+    )
+    record = EvidenceIndex(site.root / "evidence.db").get(PACKET)
+    assert record is not None
+    expect(preview.locator(".preview-verdict")).to_have_text(record["inclusion_score"]["summary"])
     for item in SPEC["preview"]:
         expect(preview.locator(f"[data-preview={item['name']}]")).to_contain_text(item["title"])
     # The score maths is on the record page only (#18).
