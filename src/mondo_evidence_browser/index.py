@@ -15,6 +15,10 @@
 - Rows are stored in the default sort order within each tab, so a page of the default
   view is a run of neighbouring rows (few, large reads), and search results, which
   come back in row order, are already in that order.
+- ``term_rows``: what a term page shows of each record (the view spec's ``term_page``:
+  the columns it shows, the fields its sentence names and the verdict line), clustered
+  on ``(term, tab, row)`` with rows in the default order, so a term page reads one tab's
+  top rows as one run of pages and never touches ``records`` (#24).
 - ``aliases``: ids records had in an older packet format (``browser_role:
   previous_ids``) and the record that has their statement now, so old links resolve.
 - ``meta``: counts per tab, per filter value and per combination of filter values,
@@ -115,9 +119,9 @@ def _unpack(blob: bytes) -> dict[str, Any]:
 ALIAS_TABLE = "aliases"
 """Earlier record ids and the record that has their statement now."""
 
-TERM_INDEX = "ix_term"
-"""Index on the record's Mondo term, tab and default order: a term page's rows in one
-ordered lookup, however many records the term has."""
+TERM_TABLE = "term_rows"
+"""A term page's rows: clustered on the record's Mondo term, tab and default order, so
+one tab's top rows are one ordered run of pages, however many records the term has."""
 
 
 def _at(record: Mapping[str, Any], path: list[str]) -> Any:
@@ -144,6 +148,11 @@ class _Layout:
         # The column holding the record's Mondo term (browser_role: term), for term pages.
         term = spec.get("roles", {}).get("term")
         self.term_column = next((c["name"] for c in self.columns if c["path"] == term), None)
+        # What a term page shows of each record (#24): its columns and extra fields.
+        page = spec.get("term_page") or {}
+        covered = set(page.get("covered") or [])
+        self.term_shown = [c for c in self.columns if c["name"] not in covered]
+        self.term_fields = list(page.get("fields") or [])
         # Where a record lists the ids it had before (browser_role: previous_ids), so a
         # link to an old id can find the record.
         self.previous_ids = spec.get("roles", {}).get("previous_ids")
@@ -181,11 +190,16 @@ class _Layout:
                     f"CREATE INDEX {_q(filter_index(c['name']))} ON records (tab, {_q(c['name'])})"
                 )
         if self.term_column:
-            # Term, tab, then the default order: a term page reads its top rows in order.
-            default = self.spec.get("default_sort")
-            order = f", {_q(default['column'])}" if default else ""
+            # Term, tab, then the row (the default order): a term page reads its top rows
+            # in one ordered run.
+            cols = ",\n  ".join(
+                [f"{_q(c['name'])} {SQL_TYPES.get(c['kind'], 'TEXT')}" for c in self.term_shown]
+                + [f"{_q(f['name'])}" for f in self.term_fields]
+            )
             statements.append(
-                f"CREATE INDEX {_q(TERM_INDEX)} ON records ({_q(self.term_column)}, tab{order})"
+                f"CREATE TABLE {_q(TERM_TABLE)} (\n  term TEXT NOT NULL,\n  tab TEXT NOT NULL,\n"
+                f"  row INTEGER NOT NULL,\n  key TEXT NOT NULL,\n  {cols},\n"
+                "  PRIMARY KEY (term, tab, row)\n) WITHOUT ROWID"
             )
         names = ", ".join(_q(n) for n in self.fts_columns)
         statements.append(
@@ -194,7 +208,7 @@ class _Layout:
         )
         statements.append(
             "CREATE TABLE staging (key TEXT PRIMARY KEY, tab TEXT, sort_value, "
-            "params TEXT NOT NULL, json BLOB NOT NULL)"
+            "params TEXT NOT NULL, term TEXT, json BLOB NOT NULL)"
         )
         return ";\n".join(statements) + ";"
 
@@ -213,6 +227,29 @@ class _Layout:
             f"INSERT INTO records ({cols}) VALUES ({values}) "
             f"ON CONFLICT(key) DO UPDATE SET {updates} RETURNING rowid"
         )
+
+    @property
+    def term_names(self) -> list[str]:
+        """The term page's columns in ``term_rows``, after term, tab and row."""
+        return [
+            "key",
+            *[c["name"] for c in self.term_shown],
+            *[f["name"] for f in self.term_fields],
+        ]
+
+    def term_values(self, record: Mapping[str, Any]) -> list[Any] | None:
+        """A record's term and its ``term_names`` values, or None without a term."""
+        if not self.term_column:
+            return None
+        term = self.row(record)[self.term_column]
+        if term is None:
+            return None
+        return [
+            term,
+            record[self.key],
+            *[column_value(record, c) for c in self.term_shown],
+            *[column_value(record, {**f, "multivalued": False}) for f in self.term_fields],
+        ]
 
     def params(self, record: Mapping[str, Any]) -> dict[str, Any]:
         row = self.row(record)
@@ -247,9 +284,10 @@ def build_index(
         params = layout.params(record)
         key, tab = params["0"], params["1"] or ""
         sort_value = column_value(record, by_name[default["column"]]) if default else None
+        term = layout.term_values(record)
         conn.execute(
-            "INSERT OR REPLACE INTO staging VALUES (?, ?, ?, ?, ?)",
-            (key, tab, sort_value, json.dumps(params), _pack(record)),
+            "INSERT OR REPLACE INTO staging VALUES (?, ?, ?, ?, ?, ?)",
+            (key, tab, sort_value, json.dumps(params), json.dumps(term), _pack(record)),
         )
         if layout.previous_ids:
             earlier = _at(record, layout.previous_ids) or []
@@ -277,12 +315,21 @@ def build_index(
         f"INSERT INTO search (rowid, {fts_names}) "
         f"VALUES (?, {', '.join('?' * len(layout.fts_columns))})"
     )
+    term_cols = ", ".join(_q(n) for n in layout.term_names)
+    term_insert = (
+        f"INSERT INTO {_q(TERM_TABLE)} (term, tab, row, {term_cols}) "
+        f"VALUES (?, ?, ?, {', '.join('?' * len(layout.term_names))})"
+    )
     writer = conn.cursor()
-    for params_json, blob in conn.execute(f"SELECT params, json FROM staging ORDER BY {order}"):
+    staged = conn.execute(f"SELECT params, term, json FROM staging ORDER BY {order}")
+    for params_json, term_json, blob in staged:
         params = json.loads(params_json)
         (rowid,) = writer.execute(insert, params).fetchone()
         writer.execute("INSERT INTO record_json (rowid, json) VALUES (?, ?)", (rowid, blob))
         tab = params["1"] or ""
+        term_row = json.loads(term_json)
+        if term_row is not None:
+            writer.execute(term_insert, (term_row[0], tab, rowid, *term_row[1:]))
         fts_values = [params[str(layout.positions[name])] for name in layout.search]
         fts_values.append(tab_tokens[tab])
         for c in filters:
@@ -319,7 +366,8 @@ def build_index(
         "filter_columns": [c["name"] for c in filters],
         "filter_indexes": {c["name"]: filter_index(c["name"]) for c in filters},
         "term_column": layout.term_column,
-        "term_index": TERM_INDEX if layout.term_column else None,
+        "term_table": TERM_TABLE if layout.term_column else None,
+        "term_columns": layout.term_names if layout.term_column else None,
         "alias_table": ALIAS_TABLE if layout.previous_ids else None,
         "filter_combos": {
             tab: [[list(values), n] for (t, values), n in sorted(combos.items()) if t == tab]

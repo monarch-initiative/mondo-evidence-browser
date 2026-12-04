@@ -14,6 +14,7 @@ column: a misspelled ``browser_*`` key, a column on a class-valued slot without
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
@@ -43,6 +44,7 @@ SLOT_ANNOTATIONS = {
     "browser_labels",
     "browser_quick",
     "browser_titles",
+    "browser_lookup",
 }
 CLASS_ANNOTATIONS = {
     "browser_root",
@@ -54,8 +56,32 @@ CLASS_ANNOTATIONS = {
     "browser_renderer",
     "browser_reviewer",
     "browser_support",
+    "browser_vote_form",
+    "browser_votes",
+    "browser_addition_form",
 }
-ENUM_VALUE_ANNOTATIONS = {"browser_meaning", "browser_title", "browser_support"}
+ENUM_VALUE_ANNOTATIONS = {
+    "browser_meaning",
+    "browser_title",
+    "browser_support",
+    "browser_role",
+    "browser_statement",
+    "browser_term_title",
+}
+
+# What a form field's browser_lookup can look its value up in (the page knows how).
+LOOKUPS = {"pubmed"}
+
+# The parts of a support box a vote's statement can name (browser_statement).
+QUESTION_PARTS = {
+    "source",
+    "source_term",
+    "source_label",
+    "term",
+    "mapping_predicate",
+    "source_predicate",
+    "source_assertion",
+}
 
 NUMBER_TYPES = {"float", "double", "decimal"}
 CURIE_TYPES = {"uriorcurie", "uri", "curie"}
@@ -244,6 +270,29 @@ class _Builder:
                 )
         return {"path": [*path, field], "templates": templates}
 
+    def term_titles(self, root: str) -> dict[str, str]:
+        """The statement without its subject, by the browser_titles slot's value (#24:
+        browser_term_title), as a term page's rows say it. Paths as for the titles."""
+        found = self.annotated(root, "browser_titles", [], (root,))
+        if found is None:
+            return {}
+        enum = str(_annotations(found[0], SLOT_ANNOTATIONS)["browser_titles"]).split()[0]
+        templates = {
+            value: title
+            for value, pv in (self.sv.get_enum(enum).permissible_values or {}).items()
+            if (title := _annotations(pv, ENUM_VALUE_ANNOTATIONS).get("browser_term_title"))
+        }
+        for value, template in templates.items():
+            missing = [
+                p for p in _template_paths(template) if not self.has_path(root, p.split("."))
+            ]
+            if missing:
+                raise SpecError(
+                    f"browser_term_title of {enum} {value} uses {', '.join(missing)}, "
+                    "which records do not have"
+                )
+        return templates
+
     def class_entry(self, name: str) -> dict[str, Any]:
         cls = self.sv.get_class(name)
         ann = _annotations(cls, CLASS_ANNOTATIONS)
@@ -254,6 +303,7 @@ class _Builder:
             "renderer": ann.get("browser_renderer"),
             "reviewer_template": ann.get("browser_reviewer"),
             "support_title": ann.get("browser_support"),
+            "votes": str(ann.get("browser_votes", "")).split(),
             "description": cls.description,
             "ancestors": list(self.sv.class_ancestors(name))[1:],
             "slots": [self.slot_entry(s) for s in self.sv.class_induced_slots(name)],
@@ -329,13 +379,17 @@ class _Builder:
         }
 
 
-def _marked_classes(sv: SchemaView) -> tuple[str, str | None, str | None, str | None]:
-    """The root, form, history and explained classes."""
+def _marked_classes(
+    sv: SchemaView,
+) -> tuple[str, str | None, str | None, str | None, str | None, str | None]:
+    """The root, form, history, explained, vote form and addition form classes."""
     marked: dict[str, list[str]] = {
         "browser_root": [],
         "browser_form": [],
         "browser_history": [],
         "browser_explain": [],
+        "browser_vote_form": [],
+        "browser_addition_form": [],
     }
     for name in sv.all_classes():
         ann = _annotations(sv.get_class(name), CLASS_ANNOTATIONS)
@@ -345,14 +399,18 @@ def _marked_classes(sv: SchemaView) -> tuple[str, str | None, str | None, str | 
     roots = marked["browser_root"]
     if len(roots) != 1:
         raise SpecError(f"exactly one class needs browser_root: true, found {roots or 'none'}")
-    for key in ("browser_form", "browser_history", "browser_explain"):
-        if len(marked[key]) > 1:
-            raise SpecError(f"at most one class may have {key}: true, found {marked[key]}")
-    form, history, explain = (
-        marked[k][0] if marked[k] else None
-        for k in ("browser_form", "browser_history", "browser_explain")
+    singles = (
+        "browser_form",
+        "browser_history",
+        "browser_explain",
+        "browser_vote_form",
+        "browser_addition_form",
     )
-    return roots[0], form, history, explain
+    for key in singles:
+        if len(marked[key]) > 1:
+            raise SpecError(f"at most one class may have {key}, found {marked[key]}")
+    form, history, explain, vote, addition = (marked[k][0] if marked[k] else None for k in singles)
+    return roots[0], form, history, explain, vote, addition
 
 
 def _history_title(sv: SchemaView, history_class: str | None) -> str | None:
@@ -401,6 +459,189 @@ def _enum_values(sv: SchemaView, name: str) -> list[dict[str, Any]]:
     ]
 
 
+def _form_fields(
+    sv: SchemaView, builder: _Builder, form_class: str, columns: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """The fields of a form class (the sign-off form, the vote form), checked."""
+    fields = []
+    column_names = {c["name"] for c in columns}
+    for slot in sv.class_induced_slots(form_class):
+        entry = builder.slot_entry(slot)
+        ann = _annotations(slot, SLOT_ANNOTATIONS)
+        widget = ann.get("browser_widget") or ("select" if entry["kind"] == "enum" else "text")
+        options = _enum_values(sv, slot.range) if entry["kind"] == "enum" else None
+        quick = str(ann.get("browser_quick", "")).split()
+        lookup = ann.get("browser_lookup")
+        if lookup is not None and lookup not in LOOKUPS:
+            raise SpecError(
+                f"browser_lookup on {slot.name} must be one of {', '.join(sorted(LOOKUPS))}, "
+                f"not {lookup!r}"
+            )
+        unknown = [q for q in quick if q not in {o["value"] for o in options or []}]
+        if unknown:
+            raise SpecError(
+                f"browser_quick on {slot.name} names {', '.join(unknown)}, "
+                "which are not options of the field"
+            )
+        for option in options or []:
+            if option["support"] not in (None, "supports", "disputes"):
+                raise SpecError(
+                    f"browser_support of {option['value']} must be supports or disputes, "
+                    f"got {option['support']!r}"
+                )
+            missing = [
+                p
+                for p in _template_paths(option["meaning"])
+                if p.replace(".", "__") not in column_names
+            ]
+            if missing:
+                raise SpecError(
+                    f"browser_meaning of {option['value']} uses {', '.join(missing)}, "
+                    "which the table has no column for"
+                )
+        fields.append(
+            {
+                **entry,
+                "widget": widget,
+                "options": options,
+                "quick": quick,
+                "pattern": slot.pattern,
+                "lookup": lookup,
+            }
+        )
+    return fields
+
+
+def _vote_spec(
+    sv: SchemaView, builder: _Builder, vote_class: str, columns: list[dict[str, Any]]
+) -> dict[str, Any]:
+    """The vote form (#45): its fields, and the aspects of a support a vote can be about,
+    each with the part of the box (browser_role) its thumbs go next to. Every evidence
+    item class's browser_votes must name those aspects."""
+    aspect_enum = str(
+        _annotations(sv.get_class(vote_class), CLASS_ANNOTATIONS)["browser_vote_form"]
+    )
+    if aspect_enum not in sv.all_enums():
+        raise SpecError(f"browser_vote_form of {vote_class} must name an enum, not {aspect_enum!r}")
+    aspects = [
+        {
+            **value,
+            "role": _annotations(pv, ENUM_VALUE_ANNOTATIONS).get("browser_role"),
+            "statement": _annotations(pv, ENUM_VALUE_ANNOTATIONS).get("browser_statement"),
+        }
+        for value, pv in zip(
+            _enum_values(sv, aspect_enum),
+            (sv.get_enum(aspect_enum).permissible_values or {}).values(),
+            strict=True,
+        )
+    ]
+    for aspect in aspects:
+        parts = _statement_parts(aspect["statement"])
+        unknown = sorted(set(parts) - QUESTION_PARTS)
+        if unknown:
+            raise SpecError(
+                f"browser_statement of {aspect_enum}.{aspect['value']} names {', '.join(unknown)}, "
+                f"which a support box does not have ({', '.join(sorted(QUESTION_PARTS))})"
+            )
+    known = {a["value"] for a in aspects}
+    for name in sv.all_classes():
+        votes = str(_annotations(sv.get_class(name), CLASS_ANNOTATIONS).get("browser_votes", ""))
+        unknown = [v for v in votes.split() if v not in known]
+        if unknown:
+            raise SpecError(
+                f"browser_votes on {name} names {', '.join(unknown)}, which {aspect_enum} "
+                f"does not have ({', '.join(sorted(known))})"
+            )
+    return {
+        "class": vote_class,
+        "fields": _form_fields(sv, builder, vote_class, columns),
+        "aspect_enum": aspect_enum,
+        "aspects": aspects,
+    }
+
+
+def _addition_spec(
+    sv: SchemaView, builder: _Builder, form_class: str, columns: list[dict[str, Any]]
+) -> dict[str, Any]:
+    """The "Add support" form (#44): its fields, the class an addition is recorded as,
+    and the kind of evidence an addition is shown as (browser_support)."""
+    ann = _annotations(sv.get_class(form_class), CLASS_ANNOTATIONS)
+    record_class = str(ann["browser_addition_form"])
+    if record_class not in sv.all_classes():
+        raise SpecError(
+            f"browser_addition_form of {form_class} must name a class, not {record_class!r}"
+        )
+    return {
+        "class": form_class,
+        "record_class": record_class,
+        "support_title": ann.get("browser_support"),
+        "fields": _form_fields(sv, builder, form_class, columns),
+    }
+
+
+def _term_page(
+    columns: list[dict[str, Any]],
+    roles: Mapping[str, list[str]],
+    titles: Mapping[str, Any] | None,
+    term_titles: Mapping[str, str],
+) -> dict[str, Any] | None:
+    """What a term page shows of each record (#24), when records have a Mondo term
+    (browser_role: term): each statement without its subject (``templates``, chosen by
+    the value at ``path``) and the verdict line (``lede``), with the table's columns
+    except those it ``covered`` (the term's own, and what the sentence says). ``fields``
+    are the values the index keeps for it beyond the columns, named like columns: the
+    sentence's, the verdict line and the term's label (for the page's heading).
+
+    >>> cols = [{"name": "term", "path": ["term"]}, {"name": "p__label", "path": ["p", "label"]},
+    ...         {"name": "value", "path": ["value"]}, {"name": "score", "path": ["score"]}]
+    >>> page = _term_page(cols, {"term": ["term"], "lede": ["why"]},
+    ...                   {"path": ["p", "code"]}, {"x:syn": "“{value}” is a synonym of {other}"})
+    >>> page["covered"], [f["name"] for f in page["fields"]]
+    (['term', 'p__label', 'value'], ['p__code', 'value', 'other', 'why'])
+    """
+    term = roles.get("term")
+    if term is None:
+        return None
+    path = titles["path"] if titles and term_titles else None
+    named = list(dict.fromkeys(p for t in term_titles.values() for p in _template_paths(t)))
+    covered = [
+        c["name"]
+        for c in columns
+        if c["path"] in (term, roles.get("term_label"))
+        or (path and c["path"][:-1] == path[:-1])
+        or ".".join(c["path"]) in named
+    ]
+    have = {".".join(c["path"]) for c in columns if c["name"] not in covered}  # shown
+    wanted = [path] if path else []
+    wanted += [p.split(".") for p in named if p not in have]
+    if roles.get("lede"):
+        wanted.append(roles["lede"])
+    if roles.get("term_label"):  # for the page's heading
+        wanted.append(roles["term_label"])
+    fields: list[dict[str, Any]] = []
+    for p in wanted:
+        if all(f["path"] != p for f in fields):
+            fields.append({"name": "__".join(p), "path": list(p)})
+    return {
+        "path": path,
+        "templates": dict(term_titles),
+        "lede": roles.get("lede"),
+        "covered": covered,
+        "fields": fields,
+    }
+
+
+def _statement_parts(statement: str | None) -> list[str]:
+    """The parts of a support box a vote's statement names ("{a x}" names x).
+
+    >>> _statement_parts("{source_term} is {a mapping_predicate} for {term}.")
+    ['source_term', 'mapping_predicate', 'term']
+    >>> _statement_parts(None)
+    []
+    """
+    return re.findall(r"\{(?:a )?(\w+)\}", statement or "")
+
+
 def _template_paths(template: str | None) -> list[str]:
     """The record paths a template names.
 
@@ -422,7 +663,7 @@ def build_view_spec(schema_path: Path = SCHEMA_PATH) -> dict[str, Any]:
     sv = SchemaView(str(schema_path))
     _check_slot_usage(sv)
     builder = _Builder(sv)
-    root, form_class, history_class, explain_class = _marked_classes(sv)
+    root, form_class, history_class, explain_class, vote_class, addition_class = _marked_classes(sv)
 
     keys, tabs, statuses = [], [], []
     for slot in sv.class_induced_slots(root):
@@ -460,40 +701,15 @@ def build_view_spec(schema_path: Path = SCHEMA_PATH) -> dict[str, Any]:
     if statuses and statuses[0] not in [c["name"] for c in columns]:
         raise SpecError(f"browser_status slot {statuses[0]} must also be a browser_column")
 
-    form = None
-    if form_class is not None:
-        fields = []
-        for slot in sv.class_induced_slots(form_class):
-            entry = builder.slot_entry(slot)
-            ann = _annotations(slot, SLOT_ANNOTATIONS)
-            widget = ann.get("browser_widget") or ("select" if entry["kind"] == "enum" else "text")
-            options = _enum_values(sv, slot.range) if entry["kind"] == "enum" else None
-            quick = str(ann.get("browser_quick", "")).split()
-            unknown = [q for q in quick if q not in {o["value"] for o in options or []}]
-            if unknown:
-                raise SpecError(
-                    f"browser_quick on {slot.name} names {', '.join(unknown)}, "
-                    "which are not options of the field"
-                )
-            column_names = {c["name"] for c in columns}
-            for option in options or []:
-                if option["support"] not in (None, "supports", "disputes"):
-                    raise SpecError(
-                        f"browser_support of {option['value']} must be supports or disputes, "
-                        f"got {option['support']!r}"
-                    )
-                missing = [
-                    p
-                    for p in _template_paths(option["meaning"])
-                    if p.replace(".", "__") not in column_names
-                ]
-                if missing:
-                    raise SpecError(
-                        f"browser_meaning of {option['value']} uses {', '.join(missing)}, "
-                        "which the table has no column for"
-                    )
-            fields.append({**entry, "widget": widget, "options": options, "quick": quick})
-        form = {"class": form_class, "fields": fields}
+    form = (
+        {"class": form_class, "fields": _form_fields(sv, builder, form_class, columns)}
+        if form_class is not None
+        else None
+    )
+    vote = _vote_spec(sv, builder, vote_class, columns) if vote_class is not None else None
+    addition = (
+        _addition_spec(sv, builder, addition_class, columns) if addition_class is not None else None
+    )
 
     # Overlays: browser subclasses that add display hints to imported classes; the
     # front end shows any instance of the parent as the overlay.
@@ -520,11 +736,16 @@ def build_view_spec(schema_path: Path = SCHEMA_PATH) -> dict[str, Any]:
         "classes": {name: builder.class_entry(name) for name in sorted(sv.all_classes())},
         "enums": {name: _enum_values(sv, name) for name in sorted(sv.all_enums())},
         "form": form,
+        "vote": vote,
+        "addition": addition,
         "history": history_class,
         "history_title": _history_title(sv, history_class),
         "status": statuses[0] if statuses else None,
         "overlays": overlays,
         "roles": roles,
         "lede": roles.get("lede"),
+        "term_page": _term_page(
+            columns, roles, builder.title_templates(root), builder.term_titles(root)
+        ),
         "explain": explain_class,
     }

@@ -34,7 +34,7 @@ decisions are committed to a GitHub repository (``MEB_DECISIONS_REPO``).
 from __future__ import annotations
 
 import os
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -57,12 +57,21 @@ from mondo_evidence_browser.decisions import (
     DecisionLog,
     DecisionStore,
     Refusal,
+    add_support,
     record_history,
     sign_off,
+    vote,
+    withdraw_support,
 )
 from mondo_evidence_browser.index import EvidenceIndex
 from mondo_evidence_browser.lookup import IndexSource, LookupUnavailable, ShardLookup
-from mondo_evidence_browser.records import current_review_states, review_status
+from mondo_evidence_browser.records import (
+    current_additions,
+    current_review_states,
+    current_votes,
+    review_status,
+    sign_offs,
+)
 from mondo_evidence_browser.registry import ORCID_PATTERN, Registry, normalise_orcid
 from mondo_evidence_browser.viewspec import SCHEMA_PATH, build_view_spec
 
@@ -197,6 +206,32 @@ class SignOffRequest(BaseModel):
     values: dict[str, Any]
 
 
+class VoteRequest(BaseModel):
+    """A vote on one part of one support (#45): the version the page showed, the
+    support (evidence item) and the part of it (aspect), and the vote form's values."""
+
+    seen_version: str
+    seen_rule_version: str | None = None
+    item: str
+    aspect: str
+    values: dict[str, Any]
+
+
+class AdditionRequest(BaseModel):
+    """Support a curator adds (#44): the version the page showed, and the "Add support"
+    form's values."""
+
+    seen_version: str
+    seen_rule_version: str | None = None
+    values: dict[str, Any]
+
+
+class WithdrawalRequest(BaseModel):
+    """Support a curator withdraws (#44): the addition's id."""
+
+    support: str
+
+
 def _error(status: int, detail: str) -> JSONResponse:
     return JSONResponse({"detail": detail}, status_code=status)
 
@@ -283,19 +318,20 @@ def create_service(
         if found is None:
             return _error(404, f"No evidence record {record_id}.")
         try:  # GitHub is an external system
-            history = record_history(log, found)
+            everything = record_history(log, found)
         except DecisionStoreError as error:
             return _error(503, str(error))
-        current = current_review_states(
-            history, found["record_version"], found["inclusion_score"].get("rule_version")
-        )
+        history = sign_offs(everything)
+        version, rule = found["record_version"], found["inclusion_score"].get("rule_version")
         return {
             "decisions": history,
             "status": _status(record_id, history),
-            "current_reviews": current,
+            "current_reviews": current_review_states(history, version, rule),
+            "support_votes": current_votes(everything, version, rule),
+            "added_supports": current_additions(everything, version, rule),
         }
 
-    def _status(record_id: str, history: list[dict[str, Any]]) -> str | None:
+    def _status(record_id: str, history: Sequence[Mapping[str, Any]]) -> str | None:
         """The live review status given a record's decisions, oldest first."""
         found = records.get(record_id)
         if found is None or not history:
@@ -303,6 +339,110 @@ def create_service(
         return review_status(
             history, found["record_version"], found["inclusion_score"].get("rule_version")
         )
+
+    @app.post("/api/records/{record_id:path}/votes", status_code=201, response_model=None)
+    async def record_vote(
+        record_id: str,
+        body: VoteRequest,
+        authorization: str | None = Header(default=None),
+    ) -> JSONResponse | dict[str, Any]:
+        if verifier is None:
+            return _error(503, "Votes are not configured on this service (ORCID_CLIENT_ID).")
+        if not authorization or not authorization.lower().startswith("bearer "):
+            return _error(401, "The ORCID token is missing; log in with ORCID.")
+        identity = await verifier.verify(authorization.split(" ", 1)[1].strip())
+        if isinstance(identity, str):
+            return _error(401, identity)
+        try:  # the decision store may be GitHub, an external system
+            result = vote(
+                records,
+                log,
+                registry,
+                spec,
+                record_id=record_id,
+                seen_version=body.seen_version,
+                seen_rule_version=body.seen_rule_version,
+                item=body.item,
+                aspect=body.aspect,
+                values=body.values,
+                orcid=identity.orcid,
+                name=identity.name,
+                now=datetime.now(UTC).replace(microsecond=0),
+                open_sign_off=settings.open_sign_off,
+            )
+        except DecisionStoreError as error:
+            return _error(503, f"The vote could not be saved: {error}")
+        if isinstance(result, Refusal):
+            return _error(result.status_code, result.message)
+        return {"vote": result}
+
+    @app.post("/api/records/{record_id:path}/supports", status_code=201, response_model=None)
+    async def record_addition(
+        record_id: str,
+        body: AdditionRequest,
+        authorization: str | None = Header(default=None),
+    ) -> JSONResponse | dict[str, Any]:
+        identity = await _curator_identity(authorization, "Adding support")
+        if isinstance(identity, JSONResponse):
+            return identity
+        try:  # the decision store may be GitHub, an external system
+            result = add_support(
+                records,
+                log,
+                registry,
+                spec,
+                record_id=record_id,
+                seen_version=body.seen_version,
+                seen_rule_version=body.seen_rule_version,
+                values=body.values,
+                orcid=identity.orcid,
+                name=identity.name,
+                now=datetime.now(UTC).replace(microsecond=0),
+                open_sign_off=settings.open_sign_off,
+            )
+        except DecisionStoreError as error:
+            return _error(503, f"The support could not be saved: {error}")
+        if isinstance(result, Refusal):
+            return _error(result.status_code, result.message)
+        return {"support": result}
+
+    @app.post("/api/records/{record_id:path}/withdrawals", status_code=201, response_model=None)
+    async def record_withdrawal(
+        record_id: str,
+        body: WithdrawalRequest,
+        authorization: str | None = Header(default=None),
+    ) -> JSONResponse | dict[str, Any]:
+        identity = await _curator_identity(authorization, "Withdrawing support")
+        if isinstance(identity, JSONResponse):
+            return identity
+        try:  # the decision store may be GitHub, an external system
+            result = withdraw_support(
+                records,
+                log,
+                registry,
+                record_id=record_id,
+                support=body.support,
+                orcid=identity.orcid,
+                name=identity.name,
+                now=datetime.now(UTC).replace(microsecond=0),
+                open_sign_off=settings.open_sign_off,
+            )
+        except DecisionStoreError as error:
+            return _error(503, f"The withdrawal could not be saved: {error}")
+        if isinstance(result, Refusal):
+            return _error(result.status_code, result.message)
+        return {"withdrawal": result}
+
+    async def _curator_identity(authorization: str | None, action: str) -> Identity | JSONResponse:
+        """The ORCID identity behind a request's bearer token, or the error response."""
+        if verifier is None:
+            return _error(503, f"{action} is not configured on this service (ORCID_CLIENT_ID).")
+        if not authorization or not authorization.lower().startswith("bearer "):
+            return _error(401, "The ORCID token is missing; log in with ORCID.")
+        identity = await verifier.verify(authorization.split(" ", 1)[1].strip())
+        if isinstance(identity, str):
+            return _error(401, identity)
+        return identity
 
     @app.get("/api/records/{record_id:path}", response_model=None)
     def record(record_id: str) -> JSONResponse | dict[str, Any]:
@@ -315,9 +455,9 @@ def create_service(
     def recent(since: str | None = None) -> JSONResponse | dict[str, Any]:
         """Live statuses of records signed off after ``since`` (the site's build)."""
         try:  # GitHub is an external system
-            changed = {d["packet_id"] for d in log.since(since or None)}
+            changed = {d["packet_id"] for d in sign_offs(log.since(since or None))}
             histories = {
-                record_id: record_history(log, found)
+                record_id: sign_offs(record_history(log, found))
                 for record_id in changed
                 if (found := records.get(record_id)) is not None
             }

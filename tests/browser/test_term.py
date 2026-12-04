@@ -7,6 +7,7 @@ from urllib.parse import quote
 import pytest
 from playwright.sync_api import Page, expect
 
+from mondo_evidence_browser.index import EvidenceIndex
 from mondo_evidence_browser.viewspec import build_view_spec
 from tests.browser.conftest import Site
 from tests.browser.test_ui import PACKET, _sign_via_api
@@ -77,7 +78,32 @@ def test_the_term_page_leaves_out_the_terms_own_columns(page: Page, site: Site) 
         )
     )
     assert shown and not shown & TERM_COLUMNS
-    assert shown == {c["name"] for c in SPEC["columns"]} - TERM_COLUMNS
+    # Nor what each row's sentence says (#24): the predicate and the value.
+    assert shown == {c["name"] for c in SPEC["columns"]} - set(SPEC["term_page"]["covered"])
+
+
+def test_each_row_says_its_statement_and_its_verdict(page: Page, site: Site) -> None:
+    """#24: each row reads as its statement without the subject, which is the page's
+    term, and the plain-language verdict line from the record page under it."""
+    index = EvidenceIndex(site.root / "evidence.db")
+    term = str(_query(site, "SELECT statement__subject FROM records WHERE key = ?", PACKET)[0][0])
+    _open_term(page, site, term)
+    record = index.get(PACKET)
+    assert record is not None
+    row = page.locator(f'tr[data-key="{PACKET}"]')
+    expect(row.locator(".term-sentence")).to_have_text("“hyperargininemia” is an exact synonym")
+    expect(row.locator(".term-verdict")).to_have_text(record["inclusion_score"]["summary"])
+    # A mapping names what the term maps to, by name and id.
+    (mapping,) = _query(
+        site,
+        "SELECT key FROM records WHERE statement__subject = ? AND tab = 'C006' LIMIT 1",
+        term,
+    )[0]
+    mapped = index.get(str(mapping))
+    assert mapped is not None
+    expect(page.locator(f'tr[data-key="{mapping}"] .term-sentence')).to_have_text(
+        f"is an exact match to {mapped['object_label']} ({mapped['statement']['object']})"
+    )
 
 
 def test_the_term_page_links_out_to_the_term(page: Page, site: Site) -> None:

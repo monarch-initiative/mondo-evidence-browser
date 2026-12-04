@@ -436,3 +436,113 @@ def test_support_must_say_which_way(tmp_path: Path) -> None:
 
     with pytest.raises(SpecError, match="supports or disputes"):
         build_view_spec(_edit(_schema_copy(tmp_path), edit))
+
+
+def test_a_support_can_be_agreed_or_disagreed_with_in_parts(spec: dict[str, Any]) -> None:
+    """#45 (slide 3): 👍 / 👎 on the mapping and on what the source asserts, per box."""
+    vote = spec["vote"]
+    assert vote["class"] == "SupportVote"
+    fields = {f["name"]: f for f in vote["fields"]}
+    assert list(fields) == ["vote", "note"]
+    assert fields["vote"]["quick"] == ["agree", "disagree"]
+    assert fields["vote"]["required"] and not fields["note"]["required"]
+    assert fields["note"]["widget"] == "textarea"
+    assert [(a["value"], a["role"]) for a in vote["aspects"]] == [
+        ("mapping", "mapping"),
+        ("assertion", "source_assertion"),
+    ]
+    # Each part is put as a statement about the box's terms, to agree or disagree with.
+    statements = {a["value"]: a["statement"] for a in vote["aspects"]}
+    assert statements["mapping"] == "{source_term} is {a mapping_predicate} for {term}."
+    assert "{source_assertion}" in statements["assertion"]
+    assert [o["title"] for o in fields["vote"]["options"]] == ["Agree", "Disagree"]
+    for view in ("SourceSynonymView", "SourceMappingView", "SourceSubclassView"):
+        assert spec["classes"][view]["votes"] == ["mapping", "assertion"]
+    assert spec["classes"]["EvidenceLineView"]["votes"] == []
+
+
+def test_votes_name_aspects_the_vote_form_knows(tmp_path: Path) -> None:
+    def edit(d: dict[str, Any]) -> None:
+        d["classes"]["SourceSynonymView"]["annotations"]["browser_votes"] = "mapping wording"
+
+    with pytest.raises(SpecError, match="wording"):
+        build_view_spec(_edit(_schema_copy(tmp_path), edit))
+
+
+def test_vote_statements_name_parts_of_the_box(tmp_path: Path) -> None:
+    def edit(d: dict[str, Any]) -> None:
+        mapping = d["enums"]["SupportAspect"]["permissible_values"]["mapping"]
+        mapping["annotations"]["browser_statement"] = "{source_term} is the same as {mondo}."
+
+    with pytest.raises(SpecError, match="mondo"):
+        build_view_spec(_edit(_schema_copy(tmp_path), edit))
+
+
+def test_curators_can_add_a_paper_as_support(spec: dict[str, Any]) -> None:
+    """#44 (slide 2): "Add support: PMID", reported in literature, confirmed by a curator."""
+    addition = spec["addition"]
+    assert addition["class"] == "AddedSupport"
+    assert addition["record_class"] == "AddedSupportDecision"
+    assert addition["support_title"] == "Reported in literature"
+    fields = {f["name"]: f for f in addition["fields"]}
+    assert list(fields) == ["publication", "publication_title", "direction", "note"]
+    paper = fields["publication"]
+    assert paper["required"] and paper["pattern"] == "^PMID:[1-9][0-9]*$"
+    assert paper["lookup"] == "pubmed"  # the page shows the paper's title as it is typed
+    assert fields["publication_title"]["widget"] == "hidden"
+    assert fields["publication_title"]["role"] == "publication_title"
+    direction = fields["direction"]
+    assert direction["required"] and direction["widget"] == "radio"
+    assert [(o["value"], o["support"]) for o in direction["options"]] == [
+        ("supports", "supports"),
+        ("disputes", "disputes"),
+    ]
+    assert fields["note"]["role"] == "rationale"
+
+
+def test_a_lookup_must_be_one_the_browser_knows(tmp_path: Path) -> None:
+    def edit(d: dict[str, Any]) -> None:
+        paper = d["classes"]["AddedSupport"]["attributes"]["publication"]
+        paper["annotations"]["browser_lookup"] = "scopus"
+
+    with pytest.raises(SpecError, match="scopus"):
+        build_view_spec(_edit(_schema_copy(tmp_path), edit))
+
+
+def test_the_term_page_says_each_statement_without_its_subject(spec: dict[str, Any]) -> None:
+    """#24: on a term page every row has the same subject, so each statement reads as
+    its predicate and value ("“X” is an exact synonym"), from browser_term_title on
+    the predicate's value, with the record's verdict line under it."""
+    term = spec["term_page"]
+    assert term["path"] == ["statement", "predicate", "code"]
+    assert term["templates"]["oboInOwl:hasExactSynonym"] == "“{object_label}” is an exact synonym"
+    assert term["templates"]["skos:exactMatch"] == (
+        "is an exact match to {object_label} ({statement.object})"
+    )
+    assert term["lede"] == ["inclusion_score", "summary"]
+    # What the index keeps for each row beyond the table's columns: the predicate's code
+    # (which template), the paths the templates name, and the verdict line.
+    fields = {f["name"]: f["path"] for f in term["fields"]}
+    assert fields == {
+        "statement__predicate__code": ["statement", "predicate", "code"],
+        "object_label": ["object_label"],
+        "statement__object": ["statement", "object"],
+        "inclusion_score__summary": ["inclusion_score", "summary"],
+        "subject_label": ["subject_label"],  # the term's label, for the heading
+    }
+    # Columns the page leaves out: the term's own, and what the sentence says.
+    assert set(term["covered"]) == {
+        "statement__subject",
+        "subject_label",
+        "statement__predicate__label",
+        "object_label",
+    }
+
+
+def test_term_titles_name_what_records_have(tmp_path: Path) -> None:
+    def edit(d: dict[str, Any]) -> None:
+        exact = d["enums"]["StatementPredicate"]["permissible_values"]["oboInOwl:hasExactSynonym"]
+        exact["annotations"]["browser_term_title"] = "“{object_text}” is an exact synonym"
+
+    with pytest.raises(SpecError, match="object_text"):
+        build_view_spec(_edit(_schema_copy(tmp_path), edit))

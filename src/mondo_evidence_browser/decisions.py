@@ -10,12 +10,23 @@ The decision log is an append-only JSONL file: decisions are never edited or
 deleted, rejected claims stay on record. Each curator has one current review per
 record: a later decision of theirs replaces (and names) their earlier one, and the
 record's status is the consensus of the current reviews (``records.review_status``).
+
+Curators can also agree or disagree with one part of one support (#45): a source's
+mapping to the Mondo term, or what the source asserts. Those votes are kept in the
+same store, in their own format (``records.VOTE_FORMAT``), but are not sign-offs: they
+leave the record's status alone, and each curator has one current vote per part.
+
+Curators can add support too (#44): a paper (PMID) they confirm, for or against the
+statement (``records.ADDITION_FORMAT``), and withdraw it later with a withdrawal of
+its own (``records.WITHDRAWAL_FORMAT``). Neither is a sign-off, and the score stays
+mondo-ai's.
 """
 
 from __future__ import annotations
 
 import json
 import os
+import re
 import secrets
 import threading
 from collections.abc import Iterable, Iterator, Mapping
@@ -24,7 +35,15 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Protocol
 
-from mondo_evidence_browser.records import review_status
+from mondo_evidence_browser.lookup import evidence_items
+from mondo_evidence_browser.records import (
+    ADDITION_FORMAT,
+    VOTE_FORMAT,
+    WITHDRAWAL_FORMAT,
+    current_additions,
+    review_status,
+    sign_offs,
+)
 from mondo_evidence_browser.registry import Registry
 
 DECISION_FORMAT = "mondo-evidence-browser/decision/v1"
@@ -125,6 +144,12 @@ def check_form(form: Mapping[str, Any], values: Mapping[str, Any]) -> str | None
     "outcome must be one of: accepted (got 'maybe')"
     >>> check_form(form, {"outcome": "accepted", "colour": "red"})
     'unknown field(s): colour'
+    >>> paper = {"fields": [{"name": "publication", "required": True, "kind": "string",
+    ...     "options": None, "pattern": "^PMID:[1-9][0-9]*$"}]}
+    >>> check_form(paper, {"publication": "PMID:12345"}) is None
+    True
+    >>> check_form(paper, {"publication": "12345"})
+    "publication must match ^PMID:[1-9][0-9]*$ (got '12345')"
     """
     fields = {f["name"]: f for f in form["fields"]}
     unknown = sorted(set(values) - set(fields))
@@ -142,6 +167,9 @@ def check_form(form: Mapping[str, Any], values: Mapping[str, Any]) -> str | None
             allowed = [o["value"] for o in field["options"]]
             if value not in allowed:
                 return f"{name} must be one of: {', '.join(allowed)} (got {value!r})"
+        pattern = field.get("pattern")
+        if pattern and not re.search(pattern, value.strip()):
+            return f"{name} must match {pattern} (got {value!r})"
     return None
 
 
@@ -188,6 +216,78 @@ UNREGISTERED = "unregistered (open sign-off)"
 """The role recorded for someone outside the curator registry, under open sign-off."""
 
 
+def _not_a_curator(
+    registry: Registry, orcid: str, open_sign_off: bool, action: str
+) -> Refusal | None:
+    """Why ``orcid`` may not sign off or vote (``action``), or None if they may.
+
+    Only registered curators may, unless ``open_sign_off``: then anyone with an ORCID
+    may. A registry entry that is not a curator is refused either way.
+    """
+    agent = registry.agent(orcid)
+    if agent is None and open_sign_off:
+        return None
+    if agent is None or agent.kind != "person" or not agent.can_sign_off:
+        return Refusal(
+            403,
+            f"{orcid} is not a curator in the agent registry, so it cannot {action}. "
+            "Ask a Mondo administrator to add you to config/agents.yaml.",
+        )
+    return None
+
+
+def _as_seen(
+    records: RecordSource,
+    record_id: str,
+    seen_version: str,
+    seen_rule_version: str | None,
+    action: str,
+) -> dict[str, Any] | Refusal:
+    """The record, if it is the version (and score rule version) the curator saw.
+
+    A curator must never sign off or vote on evidence they have not seen (D-051). A
+    cached lookup may predate a rebuild the curator already sees, so a mismatch is
+    checked again afresh.
+    """
+    record = records.get(record_id)
+    if record is None:
+        return Refusal(404, f"No evidence record {record_id}.")
+
+    def changed(found: Mapping[str, Any]) -> bool:
+        rule = found["inclusion_score"].get("rule_version")
+        return bool(seen_version != found["record_version"] or seen_rule_version != rule)
+
+    if changed(record):
+        records.refresh(record_id)
+        record = records.get(record_id) or record
+    if changed(record):
+        return Refusal(
+            409,
+            f"This record or its score changed after you opened it. Review it again "
+            f"before {action}.",
+        )
+    return record
+
+
+def _curator(registry: Registry, orcid: str, name: str | None, now: datetime) -> dict[str, Any]:
+    """Who decided, with role and trust as of deciding (D-049, D-051)."""
+    agent = registry.agent(orcid)
+    curator = {
+        "orcid": orcid,
+        "name": name or (agent.name if agent else None),
+        "role": agent.role if agent else UNREGISTERED,
+        "trust": registry.agent_trust(orcid, now.date()),
+        "trust_as_of": now.date().isoformat(),
+    }
+    return {k: v for k, v in curator.items() if v is not None}
+
+
+def _score(record: Mapping[str, Any]) -> dict[str, Any]:
+    """The score a decision was given on, with its rule version (D-048)."""
+    score = record["inclusion_score"]
+    return {k: score.get(k) for k in ("value", "band", "rule_id", "rule_version") if k in score}
+
+
 def sign_off(
     records: RecordSource,
     log: DecisionStore,
@@ -222,37 +322,18 @@ def sign_off(
     ``UNREGISTERED`` and no trust, so it can be told apart later. A registry entry that
     is not a curator (``can_sign_off`` false, or an organisation) is still refused.
     """
-    record = records.get(record_id)
-    if record is None:
+    if not records.get(record_id):
         return Refusal(404, f"No evidence record {record_id}.")
-    agent = registry.agent(orcid)
-    unregistered = agent is None and open_sign_off
-    if not unregistered and (agent is None or agent.kind != "person" or not agent.can_sign_off):
-        return Refusal(
-            403,
-            f"{orcid} is not a curator in the agent registry, so it cannot sign off. "
-            "Ask a Mondo administrator to add you to config/agents.yaml.",
-        )
-
-    def changed(found: Mapping[str, Any]) -> bool:
-        rule = found["inclusion_score"].get("rule_version")
-        return bool(seen_version != found["record_version"] or seen_rule_version != rule)
-
-    if changed(record):
-        # A cached lookup may predate a rebuild the curator already sees: check afresh.
-        records.refresh(record_id)
-        record = records.get(record_id) or record
-    score = record["inclusion_score"]
-    if changed(record):
-        return Refusal(
-            409,
-            "This record or its score changed after you opened it. Review it again "
-            "before signing off.",
-        )
+    refused = _not_a_curator(registry, orcid, open_sign_off, "sign off")
+    if refused:
+        return refused
+    record = _as_seen(records, record_id, seen_version, seen_rule_version, "signing off")
+    if isinstance(record, Refusal):
+        return record
     problem = check_form(form, values)
     if problem:
         return Refusal(422, problem)
-    history = record_history(log, record, fresh=True)
+    history = sign_offs(record_history(log, record, fresh=True))
     if history and history[-1]["decision_id"] != seen_decision:
         latest = history[-1]
         who = (latest.get("curator") or {}).get("name") or (latest.get("curator") or {}).get(
@@ -276,25 +357,210 @@ def sign_off(
             "predicate": (statement.get("predicate") or {}).get("code"),
             "object": statement.get("object"),
         },
-        "score": {
-            k: score.get(k) for k in ("value", "band", "rule_id", "rule_version") if k in score
-        },
+        "score": _score(record),
         **{k: v.strip() for k, v in values.items() if isinstance(v, str) and v.strip()},
-        "curator": {
-            "orcid": orcid,
-            "name": name or (agent.name if agent else None),
-            "role": agent.role if agent else UNREGISTERED,
-            "trust": registry.agent_trust(orcid, now.date()),
-            "trust_as_of": now.date().isoformat(),
-        },
+        "curator": _curator(registry, orcid, name, now),
         "decided_at": now.isoformat(),
     }
     if earlier:  # one review per person per record (#16): this one replaces theirs
         decision["replaces"] = earlier[-1]["decision_id"]
-    decision["curator"] = {k: v for k, v in decision["curator"].items() if v is not None}
     log.append(decision)
     status = review_status(
-        [*history, decision], record["record_version"], score.get("rule_version")
+        [*history, decision],
+        record["record_version"],
+        record["inclusion_score"].get("rule_version"),
     )
     records.note_status(record, status)
     return decision
+
+
+def vote(
+    records: RecordSource,
+    log: DecisionStore,
+    registry: Registry,
+    spec: Mapping[str, Any],
+    *,
+    record_id: str,
+    seen_version: str,
+    seen_rule_version: str | None,
+    item: str,
+    aspect: str,
+    values: Mapping[str, Any],
+    orcid: str,
+    name: str | None,
+    now: datetime,
+    open_sign_off: bool = False,
+) -> dict[str, Any] | Refusal:
+    """Record a curator's vote on one part of one support of a record (#45), or say why
+    it cannot be recorded.
+
+    ``item`` is the evidence item (a source's claim) and ``aspect`` the part of it, one
+    the item's class lists in ``browser_votes``. As for a sign-off, the curator must be
+    allowed to sign off and must have seen the current record and score. A curator has
+    one current vote per part: a new one ``replaces`` their earlier one, which stays on
+    record. Other decisions made since the page opened do not refuse a vote.
+    """
+    form = spec.get("vote")
+    if form is None:
+        return Refusal(503, "Votes on supports are not configured in this schema.")
+    if not records.get(record_id):
+        return Refusal(404, f"No evidence record {record_id}.")
+    refused = _not_a_curator(registry, orcid, open_sign_off, "vote")
+    if refused:
+        return refused
+    record = _as_seen(records, record_id, seen_version, seen_rule_version, "voting")
+    if isinstance(record, Refusal):
+        return record
+    item_type = evidence_items(record).get(item)
+    item_class = spec["overlays"].get(item_type, item_type) if item_type else None
+    votable = spec["classes"].get(item_class, {}).get("votes") or [] if item_class else []
+    if not votable:
+        return Refusal(422, f"{item} is not a support of {record_id} that can be voted on.")
+    if aspect not in votable:
+        return Refusal(422, f"aspect must be one of: {', '.join(votable)} (got {aspect!r})")
+    problem = check_form(form, values)
+    if problem:
+        return Refusal(422, problem)
+    earlier = [
+        d
+        for d in record_history(log, record, fresh=True)
+        if d.get("format") == VOTE_FORMAT
+        and (d.get("curator") or {}).get("orcid") == orcid
+        and d.get("item_id") == item
+        and d.get("aspect") == aspect
+    ]
+    decision: dict[str, Any] = {
+        "format": VOTE_FORMAT,
+        "decision_id": f"vote_{secrets.token_hex(8)}",
+        "packet_id": record_id,
+        "packet_version": record["record_version"],
+        "score": _score(record),
+        "item_id": item,
+        "aspect": aspect,
+        **{k: v.strip() for k, v in values.items() if isinstance(v, str) and v.strip()},
+        "curator": _curator(registry, orcid, name, now),
+        "decided_at": now.isoformat(),
+    }
+    if earlier:  # one vote per person per part of a support
+        decision["replaces"] = earlier[-1]["decision_id"]
+    log.append(decision)
+    return decision
+
+
+def add_support(
+    records: RecordSource,
+    log: DecisionStore,
+    registry: Registry,
+    spec: Mapping[str, Any],
+    *,
+    record_id: str,
+    seen_version: str,
+    seen_rule_version: str | None,
+    values: Mapping[str, Any],
+    orcid: str,
+    name: str | None,
+    now: datetime,
+    open_sign_off: bool = False,
+) -> dict[str, Any] | Refusal:
+    """Record support a curator adds to a record (#44), e.g. a paper they confirm, or
+    say why it cannot be recorded.
+
+    ``values`` are the "Add support" form's (the view spec's ``addition``). As for a
+    sign-off, the curator must be allowed to sign off and must have seen the current
+    record and score. A curator adds a paper once (until they withdraw it); other
+    curators can confirm the same paper. Other decisions made since the page opened
+    do not refuse an addition.
+    """
+    form = spec.get("addition")
+    if form is None:
+        return Refusal(503, "Adding support is not configured in this schema.")
+    if not records.get(record_id):
+        return Refusal(404, f"No evidence record {record_id}.")
+    refused = _not_a_curator(registry, orcid, open_sign_off, "add support")
+    if refused:
+        return refused
+    record = _as_seen(records, record_id, seen_version, seen_rule_version, "adding support")
+    if isinstance(record, Refusal):
+        return record
+    problem = check_form(form, values)
+    if problem:
+        return Refusal(422, problem)
+    cleaned = {k: v.strip() for k, v in values.items() if isinstance(v, str) and v.strip()}
+    paper = _field_with_role(form, "publication")
+    history = record_history(log, record, fresh=True)
+    mine = [
+        a
+        for a in current_additions(history, record["record_version"], None)
+        if (a.get("curator") or {}).get("orcid") == orcid
+    ]
+    if paper and any(a.get(paper) == cleaned.get(paper) for a in mine):
+        return Refusal(409, f"You have already added {cleaned[paper]} to {record_id}.")
+    addition: dict[str, Any] = {
+        "format": ADDITION_FORMAT,
+        "decision_id": f"support_{secrets.token_hex(8)}",
+        "packet_id": record_id,
+        "packet_version": record["record_version"],
+        "score": _score(record),
+        **cleaned,
+        "curator": _curator(registry, orcid, name, now),
+        "decided_at": now.isoformat(),
+    }
+    log.append(addition)
+    return addition
+
+
+def withdraw_support(
+    records: RecordSource,
+    log: DecisionStore,
+    registry: Registry,
+    *,
+    record_id: str,
+    support: str,
+    orcid: str,
+    name: str | None,
+    now: datetime,
+    open_sign_off: bool = False,
+) -> dict[str, Any] | Refusal:
+    """Withdraw support a curator added to a record (#44). Only the curator who added it
+    can; the addition stays on record, and is no longer shown."""
+    record = records.get(record_id)
+    if not record:
+        return Refusal(404, f"No evidence record {record_id}.")
+    refused = _not_a_curator(registry, orcid, open_sign_off, "withdraw support")
+    if refused:
+        return refused
+    history = record_history(log, record, fresh=True)
+    added = next(
+        (
+            d
+            for d in history
+            if d.get("format") == ADDITION_FORMAT and d.get("decision_id") == support
+        ),
+        None,
+    )
+    if added is None:
+        return Refusal(404, f"No support {support} was added to {record_id}.")
+    if (added.get("curator") or {}).get("orcid") != orcid:
+        return Refusal(403, "Only the curator who added support can withdraw it.")
+    if any(d.get("withdraws") == support for d in history):
+        return Refusal(409, f"{support} has already been withdrawn.")
+    withdrawal: dict[str, Any] = {
+        "format": WITHDRAWAL_FORMAT,
+        "decision_id": f"withdrawal_{secrets.token_hex(8)}",
+        "packet_id": record_id,
+        "withdraws": support,
+        "curator": _curator(registry, orcid, name, now),
+        "decided_at": now.isoformat(),
+    }
+    log.append(withdrawal)
+    return withdrawal
+
+
+def _field_with_role(form: Mapping[str, Any], role: str) -> str | None:
+    """The name of the form field with this browser_role, if any.
+
+    >>> _field_with_role({"fields": [{"name": "publication", "role": "publication"}]},
+    ...                  "publication")
+    'publication'
+    """
+    return next((f["name"] for f in form["fields"] if f.get("role") == role), None)
