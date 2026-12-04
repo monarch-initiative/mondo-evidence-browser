@@ -43,6 +43,7 @@ SLOT_ANNOTATIONS = {
     "browser_labels",
     "browser_quick",
     "browser_titles",
+    "browser_lookup",
 }
 CLASS_ANNOTATIONS = {
     "browser_root",
@@ -56,6 +57,7 @@ CLASS_ANNOTATIONS = {
     "browser_support",
     "browser_vote_form",
     "browser_votes",
+    "browser_addition_form",
 }
 ENUM_VALUE_ANNOTATIONS = {
     "browser_meaning",
@@ -64,6 +66,9 @@ ENUM_VALUE_ANNOTATIONS = {
     "browser_role",
     "browser_statement",
 }
+
+# What a form field's browser_lookup can look its value up in (the page knows how).
+LOOKUPS = {"pubmed"}
 
 # The parts of a support box a vote's statement can name (browser_statement).
 QUESTION_PARTS = {
@@ -351,14 +356,15 @@ class _Builder:
 
 def _marked_classes(
     sv: SchemaView,
-) -> tuple[str, str | None, str | None, str | None, str | None]:
-    """The root, form, history, explained and vote form classes."""
+) -> tuple[str, str | None, str | None, str | None, str | None, str | None]:
+    """The root, form, history, explained, vote form and addition form classes."""
     marked: dict[str, list[str]] = {
         "browser_root": [],
         "browser_form": [],
         "browser_history": [],
         "browser_explain": [],
         "browser_vote_form": [],
+        "browser_addition_form": [],
     }
     for name in sv.all_classes():
         ann = _annotations(sv.get_class(name), CLASS_ANNOTATIONS)
@@ -368,12 +374,18 @@ def _marked_classes(
     roots = marked["browser_root"]
     if len(roots) != 1:
         raise SpecError(f"exactly one class needs browser_root: true, found {roots or 'none'}")
-    singles = ("browser_form", "browser_history", "browser_explain", "browser_vote_form")
+    singles = (
+        "browser_form",
+        "browser_history",
+        "browser_explain",
+        "browser_vote_form",
+        "browser_addition_form",
+    )
     for key in singles:
         if len(marked[key]) > 1:
             raise SpecError(f"at most one class may have {key}, found {marked[key]}")
-    form, history, explain, vote = (marked[k][0] if marked[k] else None for k in singles)
-    return roots[0], form, history, explain, vote
+    form, history, explain, vote, addition = (marked[k][0] if marked[k] else None for k in singles)
+    return roots[0], form, history, explain, vote, addition
 
 
 def _history_title(sv: SchemaView, history_class: str | None) -> str | None:
@@ -434,6 +446,12 @@ def _form_fields(
         widget = ann.get("browser_widget") or ("select" if entry["kind"] == "enum" else "text")
         options = _enum_values(sv, slot.range) if entry["kind"] == "enum" else None
         quick = str(ann.get("browser_quick", "")).split()
+        lookup = ann.get("browser_lookup")
+        if lookup is not None and lookup not in LOOKUPS:
+            raise SpecError(
+                f"browser_lookup on {slot.name} must be one of {', '.join(sorted(LOOKUPS))}, "
+                f"not {lookup!r}"
+            )
         unknown = [q for q in quick if q not in {o["value"] for o in options or []}]
         if unknown:
             raise SpecError(
@@ -456,7 +474,16 @@ def _form_fields(
                     f"browser_meaning of {option['value']} uses {', '.join(missing)}, "
                     "which the table has no column for"
                 )
-        fields.append({**entry, "widget": widget, "options": options, "quick": quick})
+        fields.append(
+            {
+                **entry,
+                "widget": widget,
+                "options": options,
+                "quick": quick,
+                "pattern": slot.pattern,
+                "lookup": lookup,
+            }
+        )
     return fields
 
 
@@ -508,6 +535,25 @@ def _vote_spec(
     }
 
 
+def _addition_spec(
+    sv: SchemaView, builder: _Builder, form_class: str, columns: list[dict[str, Any]]
+) -> dict[str, Any]:
+    """The "Add support" form (#44): its fields, the class an addition is recorded as,
+    and the kind of evidence an addition is shown as (browser_support)."""
+    ann = _annotations(sv.get_class(form_class), CLASS_ANNOTATIONS)
+    record_class = str(ann["browser_addition_form"])
+    if record_class not in sv.all_classes():
+        raise SpecError(
+            f"browser_addition_form of {form_class} must name a class, not {record_class!r}"
+        )
+    return {
+        "class": form_class,
+        "record_class": record_class,
+        "support_title": ann.get("browser_support"),
+        "fields": _form_fields(sv, builder, form_class, columns),
+    }
+
+
 def _statement_parts(statement: str | None) -> list[str]:
     """The parts of a support box a vote's statement names ("{a x}" names x).
 
@@ -540,7 +586,7 @@ def build_view_spec(schema_path: Path = SCHEMA_PATH) -> dict[str, Any]:
     sv = SchemaView(str(schema_path))
     _check_slot_usage(sv)
     builder = _Builder(sv)
-    root, form_class, history_class, explain_class, vote_class = _marked_classes(sv)
+    root, form_class, history_class, explain_class, vote_class, addition_class = _marked_classes(sv)
 
     keys, tabs, statuses = [], [], []
     for slot in sv.class_induced_slots(root):
@@ -584,6 +630,9 @@ def build_view_spec(schema_path: Path = SCHEMA_PATH) -> dict[str, Any]:
         else None
     )
     vote = _vote_spec(sv, builder, vote_class, columns) if vote_class is not None else None
+    addition = (
+        _addition_spec(sv, builder, addition_class, columns) if addition_class is not None else None
+    )
 
     # Overlays: browser subclasses that add display hints to imported classes; the
     # front end shows any instance of the parent as the overlay.
@@ -611,6 +660,7 @@ def build_view_spec(schema_path: Path = SCHEMA_PATH) -> dict[str, Any]:
         "enums": {name: _enum_values(sv, name) for name in sorted(sv.all_enums())},
         "form": form,
         "vote": vote,
+        "addition": addition,
         "history": history_class,
         "history_title": _history_title(sv, history_class),
         "status": statuses[0] if statuses else None,

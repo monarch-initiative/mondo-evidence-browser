@@ -53,6 +53,29 @@ export function castVote(config, spec, user, key, { record, item, aspect, values
   });
 }
 
+// Add support to a record (#44), e.g. a paper the curator confirms: the "Add support"
+// form's values, on the version and score rule the curator saw.
+export function addSupport(config, spec, user, key, { record, values }) {
+  return service(config, `/api/records/${encodeURIComponent(key)}/supports`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${user.token}` },
+    body: JSON.stringify({
+      seen_version: byRole(spec, record, "version"),
+      seen_rule_version: byRole(spec, record, "rule_version") ?? null,
+      values,
+    }),
+  });
+}
+
+// Withdraw support the curator added (#44); the addition stays on record.
+export function withdrawSupport(config, user, key, support) {
+  return service(config, `/api/records/${encodeURIComponent(key)}/withdrawals`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${user.token}` },
+    body: JSON.stringify({ support }),
+  });
+}
+
 // Sign-offs made after this build: {record id: {status, curator, decided_at}}, cached
 // briefly so curators working in parallel see each other's decisions without a
 // rebuild. The service is another system: without it, pages still work.

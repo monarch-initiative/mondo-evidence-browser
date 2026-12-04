@@ -741,11 +741,29 @@ th button.info:hover, th button.info[aria-expanded="true"] { color: var(--ink); 
 .records thead th:has(button.info) { white-space: nowrap; }
 
 /* Curators' current reviews as expert support (#43), after the sources' boxes. */
-.expert-support { display: grid; gap: 12px; margin-top: 12px; }
+.expert-support, .added-support { display: grid; gap: 12px; margin-top: 12px; }
+.expert-support:empty, .added-support:empty { display: none; }
 .expert-who { margin: 0; font-size: 0.9rem; color: var(--ink-2); }
 .expert-rationale {
   margin: 0; padding: 6px 12px; border-left: 3px solid var(--line-strong); color: var(--ink-2);
 }
+
+/* Support curators add (#44): the paper's title, and the "Add support" form. */
+.added-title { margin: 0; font-weight: 500; }
+.withdraw { font-size: 0.85rem; }
+form.add-support { margin-top: 14px; }
+form.add-support summary { cursor: pointer; font-weight: 600; color: var(--accent); }
+form.add-support details[open] { display: grid; gap: 14px; }
+form.add-support details[open] > summary { margin-bottom: 2px; }
+form.add-support .field, form.add-support fieldset {
+  display: grid; gap: 6px; border: 0; padding: 0; margin: 0; min-width: 0;
+}
+form.add-support legend { padding: 0; margin-bottom: 6px; }
+form.add-support p.muted { font-size: 0.85rem; margin: 0; }
+form.add-support .button { justify-self: start; }
+.lookup-result { font-size: 0.88rem; }
+.lookup-result.found { color: var(--ink); font-style: italic; }
+.lookup-result.error { color: var(--neg); }
 
 /* Votes on each part of a support (#45): one row per part, the tally, the buttons. */
 .support-votes {

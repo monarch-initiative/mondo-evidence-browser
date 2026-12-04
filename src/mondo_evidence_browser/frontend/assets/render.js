@@ -584,6 +584,77 @@ export function expertSupport(spec, decisions, current) {
   });
 }
 
+// Support curators added (#44): one box per addition, as the addition form's
+// browser_support kind ("Reported in literature"), pointing the way its direction
+// option says (browser_support): the paper (linked) and its title, who confirmed it
+// and when, their note. Not part of the score, which is the packet's. The curator who
+// added one can withdraw it (``onWithdraw(id)`` resolves to an error message or null).
+// Returns the boxes ([] if none).
+export function addedSupport(spec, additions, { user = null, onWithdraw = null } = {}) {
+  const form = spec.addition;
+  const cls = form && spec.classes[form.record_class];
+  if (!cls) return [];
+  const direction = form.fields.find((f) => f.options?.some((o) => o.support));
+  const me = orcidId(user?.orcid);
+  return additions.flatMap((addition) => {
+    const role = (r) => deepValueWithRole(spec, cls, addition, r);
+    const option = direction?.options.find((o) => o.value === addition[direction.name]);
+    const paper = role("publication");
+    const title = role("publication_title");
+    const note = role("rationale");
+    const when = role("decided_at");
+    const id = role("id");
+    const curator = addition.curator || {};
+    const mine = me && orcidId(curator.orcid) === me;
+    const problem = el("p", { class: "withdraw-error error", role: "alert", hidden: true });
+    const withdraw =
+      mine && onWithdraw
+        ? el(
+            "button",
+            {
+              type: "button",
+              class: "link withdraw",
+              onclick: async () => {
+                const error = await onWithdraw(id);
+                if (error) Object.assign(problem, { hidden: false, textContent: error });
+              },
+            },
+            "Withdraw",
+          )
+        : null;
+    return [
+      el(
+        "section",
+        { class: "line added", "data-addition": id },
+        el(
+          "p",
+          { class: `line-head dir-${option?.support || ""}`.trim() },
+          el("span", { class: "line-source" }, isEmpty(paper) ? "A paper" : renderScalar(spec, "curie", paper, { format: "curie" })),
+          form.support_title ? el("span", { class: "kind" }, form.support_title) : null,
+          option?.support ? el("span", { class: "dir" }, option.support) : null,
+        ),
+        isEmpty(title) ? null : el("p", { class: "added-title" }, String(title)),
+        el(
+          "p",
+          { class: "expert-who" },
+          `Confirmed by ${curator.name || "a curator"}`,
+          isEmpty(curator.orcid) ? null : [" · ", renderScalar(spec, "curie", curator.orcid, { format: "curie" })],
+          isEmpty(when) ? null : ` · ${readableTime(when)}`,
+          withdraw ? [" · ", withdraw] : null,
+        ),
+        isEmpty(note) ? null : el("blockquote", { class: "expert-rationale" }, String(note)),
+        problem,
+        el(
+          "p",
+          { class: "line-summary" },
+          addition.out_of_date ? "Added to an older version of this evidence. " : "",
+          "Not counted in the score, which is mondo-ai's, from the evidence packet.",
+        ),
+      ),
+    ];
+  });
+}
+
 // The parts of a support curators can agree or disagree with (#45: the class's
 // browser_votes, e.g. the mapping and what the source asserts), one row each, saying
 // what the part is about: its statement (browser_statement) when the box has every part

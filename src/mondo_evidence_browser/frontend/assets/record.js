@@ -5,9 +5,11 @@
 
 import { currentUser, login, renderWho } from "./auth.js";
 import { currentKey, getRecord, loadSite, openDb, readMeta } from "./db.js";
-import { castVote, decisions, signOff } from "./service.js";
+import { addSupport, castVote, decisions, signOff, withdrawSupport } from "./service.js";
+import { LOOKUPS } from "./lookups.js";
 import { evidenceMap, recordGauge } from "./charts.js";
 import {
+  addedSupport,
   byRole,
   el,
   expertSupport,
@@ -203,8 +205,9 @@ function renderHistory(container, spec, decisions, current = []) {
 
 // A form field. A radio option with a meaning (browser_meaning) has it spelled out from
 // the record under the options, as the option's accessible description.
-function formField(spec, field, record) {
-  const id = `field-${field.name}`;
+function formField(spec, field, record, prefix = "field") {
+  const id = `${prefix}-${field.name}`;
+  if (field.widget === "hidden") return el("input", { type: "hidden", id, name: field.name });
   const label = el("span", { class: "field-label" }, slotTitle(field), field.required ? null : el("span", { class: "muted" }, " (optional)"));
   const hint = field.description ? el("span", { class: "hint" }, field.description) : null;
   if (field.widget === "radio" && field.options) {
@@ -220,6 +223,7 @@ function formField(spec, field, record) {
           { class: "radio", title: o.meaning ? null : o.description || null },
           el("input", {
             type: "radio",
+            id: `${id}-${o.value}`,
             name: field.name,
             value: o.value,
             required: field.required,
@@ -255,6 +259,78 @@ function formField(spec, field, record) {
     input = el("input", { id, name: field.name, required: field.required });
   }
   return el("label", { class: "field", for: id, "data-field": field.name }, label, input, hint);
+}
+
+// The "Add support" form (#44), from the view spec's addition form: a field with a
+// browser_lookup shows what the typed id names as it is typed (a paper's title), and
+// keeps it in the field with the lookup's role (publication_title). Sent on the
+// version the curator saw; ``onAdded`` reloads the decisions.
+function addSupportForm(spec, config, record, user, onAdded) {
+  const form = spec.addition;
+  // Takes the form-message look only once it says something: the sign-off panel's
+  // message is the page's one .form-message until then.
+  const message = el("p", { class: "add-support-message", role: "status" });
+  const fields = form.fields.map((f) => formField(spec, f, record, "add"));
+  const node = el(
+    "form",
+    { class: "add-support" },
+    el(
+      "details",
+      {},
+      el("summary", {}, `Add support: ${form.support_title ? form.support_title.toLowerCase() : "evidence"}`),
+      fields,
+      el("p", { class: "muted" }, `Added as ${user.name || user.orcid}. Not counted in the score; you can withdraw it later.`),
+      el("button", { class: "button", type: "submit" }, "Add support"),
+      message,
+    ),
+  );
+  const titleField = form.fields.find((f) => f.role === "publication_title");
+  for (const field of form.fields.filter((f) => LOOKUPS[f.lookup])) {
+    const lookup = LOOKUPS[field.lookup];
+    const input = node.querySelector(`[name="${field.name}"]`);
+    const result = el("span", { class: "lookup-result", "aria-live": "polite" });
+    input.after(result);
+    let asked = 0;
+    let timer = null;
+    input.addEventListener("input", () => {
+      clearTimeout(timer);
+      const hidden = titleField && node.querySelector(`[name="${titleField.name}"]`);
+      if (hidden) hidden.value = "";
+      result.textContent = "";
+      result.className = "lookup-result";
+      if (!input.value.trim()) return;
+      timer = setTimeout(async () => {
+        const ask = ++asked;
+        const found = await lookup.find(lookup.normalise(input.value));
+        if (ask !== asked) return; // a later keystroke asked again
+        result.textContent = found.text;
+        result.className = `lookup-result ${found.found ? "found" : found.found === false ? "error" : "muted"}`;
+        if (hidden && found.found) hidden.value = found.text;
+      }, 300);
+    });
+  }
+  node.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const data = new FormData(node);
+    const values = {};
+    for (const field of form.fields) {
+      let value = data.get(field.name);
+      if (value && LOOKUPS[field.lookup]) value = LOOKUPS[field.lookup].normalise(value);
+      if (value) values[field.name] = String(value);
+    }
+    const sent = await addSupport(config, spec, user, record[spec.key], { record, values });
+    if (!sent.ok) {
+      message.textContent = sent.body.detail || `Adding support failed (HTTP ${sent.status}).`;
+      message.className = "add-support-message form-message error";
+      return;
+    }
+    node.reset();
+    node.querySelectorAll(".lookup-result").forEach((n) => (n.textContent = ""));
+    message.textContent = "Support added.";
+    message.className = "add-support-message form-message ok";
+    await onAdded();
+  });
+  return node;
 }
 
 // `live.seen` is the latest decision this page has shown; a sign-off sends it, so the
@@ -368,6 +444,12 @@ async function main() {
       el("details", { class: "raw-record" }, el("summary", {}, "Raw record"), el("pre", { class: "raw" }, JSON.stringify(record, null, 2))),
     );
     const live = { seen: null };
+    // Curators' reviews (#43) and the support they added (#44) follow the sources'
+    // boxes, then the form to add support.
+    const evidence = article.querySelector("section.evidence");
+    const expertBoxes = el("div", { class: "expert-support" });
+    const addedBoxes = el("div", { class: "added-support" });
+    evidence?.append(expertBoxes, addedBoxes);
     // The vote form (#45): its one-click field (agree / disagree) and its note.
     const voteField = spec.vote?.fields.find((f) => f.quick?.length);
     const noteField = spec.vote?.fields.find((f) => f.role === "rationale");
@@ -384,12 +466,21 @@ async function main() {
       live.seen = list.length ? list[list.length - 1].decision_id : null;
       renderHistory(history, spec, list, result.body.current_reviews || []);
       // Curators' current reviews as expert support, after the sources' boxes (#43).
-      const evidence = article.querySelector("section.evidence");
-      evidence?.querySelector(".expert-support")?.remove();
-      const experts = expertSupport(spec, list, result.body.current_reviews || []);
-      if (evidence && experts.length) evidence.append(el("div", { class: "expert-support" }, experts));
-      // Curators' votes on each part of each support (#45); a curator can vote too.
+      expertBoxes.replaceChildren(...expertSupport(spec, list, result.body.current_reviews || []));
+      // Support curators added (#44); the curator who added one can withdraw it.
       const user = currentUser();
+      addedBoxes.replaceChildren(
+        ...addedSupport(spec, result.body.added_supports || [], {
+          user,
+          onWithdraw: async (support) => {
+            const sent = await withdrawSupport(config, user, record[spec.key], support);
+            if (!sent.ok) return sent.body.detail || `Withdrawing failed (HTTP ${sent.status}).`;
+            await loadHistory();
+            return null;
+          },
+        }),
+      );
+      // Curators' votes on each part of each support (#45); a curator can vote too.
       fillVotes(spec, article, result.body.support_votes || [], {
         user,
         onVote: async (item, aspect, value, note) => {
@@ -408,6 +499,10 @@ async function main() {
       }
     }
     renderSignOff(signoff, spec, config, record, live, loadHistory);
+    const user = currentUser();
+    if (evidence && spec.addition && config.service && user) {
+      evidence.append(addSupportForm(spec, config, record, user, loadHistory));
+    }
     if (config.service && spec.history) {
       await loadHistory();
     } else {

@@ -116,6 +116,14 @@ ruff. `just test-unit` and `just test-browser` run each half on its own.
     Each curator has one current vote per part. The parts come from the schema:
     `browser_votes` on the claim classes, the `SupportAspect` values (each with its
     `browser_statement`), and the `SupportVote` form.
+  - Curators can add support (#44): "Add support" under "Supported by" takes a paper's
+    PMID (the page shows its title from PubMed as it is typed, so a typo shows the wrong
+    paper or none), which way it points and an optional note. It shows as a "Reported
+    in literature" box with the PMID linked to PubMed, "Confirmed by" the curator and
+    their ORCID. Like a vote it is kept with the sign-offs but is not one, and it is not
+    counted in the score. A curator adds a paper once, and can withdraw it; the
+    withdrawal is appended, and the addition stays on record. The form comes from the
+    `AddedSupport` class (`browser_addition_form`, `browser_lookup: pubmed`).
   - Curators working in parallel see each other's decisions straight away, without
     waiting for a rebuild:
     - the list shows the up-to-date status of records signed off since the build
@@ -249,7 +257,7 @@ wrong data.
 
 | When this changes… | …change only | What guards it |
 |---|---|---|
-| What is shown: columns, sort, filters, tabs, row preview, form, votes on supports, labels, explanations | [`schema/browser.yaml`](src/mondo_evidence_browser/schema/browser.yaml) annotations | Mistakes fail the build; the CI schema-swap test rebuilds with a modified schema |
+| What is shown: columns, sort, filters, tabs, row preview, form, votes on supports, the "Add support" form, labels, explanations | [`schema/browser.yaml`](src/mondo_evidence_browser/schema/browser.yaml) annotations | Mistakes fail the build; the CI schema-swap test rebuilds with a modified schema |
 | The upstream evidence schema | `just vendor-schema`, then fix what the build names | A renamed or removed slot that `browser.yaml` refines fails the build |
 | The source packet format | one adapter in [`adapters.py`](src/mondo_evidence_browser/adapters.py) | Unrecognised packets are counted and reported |
 | Score numbers: strengths, priors, k, floor, source quality | upstream: mondo-ai's aggregation rules, frozen in each packet's `reference_snapshot` | The build recomputes every score from its packet and refuses one that does not match; sign-offs record the rule version, so older ones become "signed off on an older version" |
@@ -259,6 +267,7 @@ wrong data.
 | Which claim types are checked against Mondo | `CHECKED_PREDICATES`, `MAPPINGS` and `contains` in [`mondo.py`](src/mondo_evidence_browser/mondo.py) | Unsupported claim types show as "Not checked" |
 | Record ids | upstream (mondo-ai) | Two statements with one id, or one packet twice, fail the build; sign-offs and links follow a statement to its new id |
 | Where the data is hosted | `--data-url` / `--data-dir` (or `MEB_DATA_URL`) | A browser test reads the data from another origin |
+| How the page looks up a typed id (a PMID's title) | a `browser_lookup` in [`lookups.js`](src/mondo_evidence_browser/frontend/assets/lookups.js), and its name in `LOOKUPS` in [`viewspec.py`](src/mondo_evidence_browser/viewspec.py) | A lookup the browser does not know fails the build |
 | How the browser reads the data | [`db.js`](src/mondo_evidence_browser/frontend/assets/db.js) only | The browser smoke tests |
 | The index layout (columns, ranks, indexes) | [`index.py`](src/mondo_evidence_browser/index.py), derived from the spec | It writes its naming into the index metadata, which the front end reads |
 

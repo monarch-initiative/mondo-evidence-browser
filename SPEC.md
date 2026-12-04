@@ -205,7 +205,7 @@ Specific questions from Yasemin:
 | **Reviewing**: "Guideline or SOP" as a list of Mondo-approved SOPs | Open: #39. Needs the list of SOPs. |
 | **Reviewing**: "perspective" from a list, or tied to the reviewer's ORCID | Open: #40. |
 | **Reviewing**: the list's quick review offers only accept/reject and rationale | Open: #41. The record page has every option. |
-| **Reviewing**: a way to add evidence | Open: #44 (section 4, slide 2, "Add support"). |
+| **Reviewing**: a way to add evidence | Done (#44): "Add support" on the record page takes a PMID, shown as a "Reported in literature" box confirmed by the curator's ORCID. Papers only for now. |
 | **Search**: the "x" doesn't clear the search | Done: #13, [PR #21](https://github.com/monarch-initiative/mondo-evidence-browser/pull/21). |
 | **Search**: "amyotrophic lateral sclerosis" finds 3 terms, MONDO:0004976 finds nothing | Not a bug: the old packet store had no packets for MONDO:0004976. The SIEVE store has 12, which the browser shows. |
 | **Question 2**: who can decide | Anyone with an ORCID can sign off when the deployment turns on open sign-off ([PR #11](https://github.com/monarch-initiative/mondo-evidence-browser/pull/11)); otherwise only curators in `config/agents.yaml`. |
@@ -310,7 +310,7 @@ Sabrina Toro, 13 Nov (reply): example: we disagree with DO that their synonym is
 | The statement as a sentence with Agree/Disagree | Done. The heading follows her order, synonym first, with wording per predicate (#6); Agree/Disagree spell the statement out (#15). The Agree/Disagree sentences still put the term first. |
 | "Supported by:" boxes, one per source, showing the mapping and the source's synonym | Done: #6. One box per evidence line: the source, which way and how strongly, what the line says, the source's record ⟷ the Mondo term, and what the source asserts; the rest under "Full evidence". |
 | The curator's ORCID as "expert knowledge" support | Done (#43): a current Agree or Disagree shows as an Expert knowledge box under Supported by, with the ORCID and rationale. |
-| "Add support" (a PMID, "Reported in literature", "Confirmed by" an ORCID) | Open: #44. |
+| "Add support" (a PMID, "Reported in literature", "Confirmed by" an ORCID) | Done (#44): the page shows the paper's title from PubMed as the PMID is typed; the paper can support or dispute; its curator can withdraw it, which stays on record. Shown only: not counted in the score. |
 | 👍 / 👎 on the mapping and on the synonym, per source | Done (#45): each box has 👍 / 👎 on the mapping and on what the source asserts, with a tally, who voted and an optional note. Shown only: the score and the record's status are unchanged. |
 
 ## 5. Meeting with Sabrina: notes (2026-11)
@@ -332,7 +332,7 @@ Yasemin's notes from meeting Sabrina about the proposal, word for word:
 |---|---|
 | The synonym appears nowhere else on the page | Done: #6 (the heading and each box). |
 | Agreeing that it is a synonym becomes part of the support (the ORCID, expert knowledge) | Done (#43): shown as a supporting Expert knowledge box; a Disagree shows as a disputing one. Not yet counted in the score. |
-| Add support, e.g. a PMID, confirmed by the ORCID | Open: #44. |
+| Add support, e.g. a PMID, confirmed by the ORCID | Done (#44). Whether added papers should reach mondo-ai and count in the score is still open. |
 | Agree or disagree with the mapping, and with the source term's synonym | Done (#45): one vote per curator per part of each support. Whether a disagreement should weaken the line in the score, or be reported to the source, is still open. |
 | On the main page, "I agree" or "I disagree" with the statement | Done: #15, [PR #27](https://github.com/monarch-initiative/mondo-evidence-browser/pull/27). |
 

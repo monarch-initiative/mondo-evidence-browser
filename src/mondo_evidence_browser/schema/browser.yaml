@@ -16,7 +16,8 @@
 #   browser_format: score|curie|badge|list   how to render a value
 #   browser_layout: table|hidden  how the detail view lays out a slot (hidden: technical,
 #                                 left to the raw record)
-#   browser_widget: radio|textarea|text      sign-off form widget
+#   browser_widget: radio|textarea|text|hidden  form widget (hidden: filled in by the
+#                                 page, e.g. by a lookup)
 #   browser_status: true          the review status column, updated live from sign-offs
 #   browser_section: "<title>"    a record slot shown as its own panel with that title
 #   browser_collapsed: "<title>"  a record slot folded under that title (slots sharing a
@@ -27,7 +28,8 @@
 #                                 source_term_label, via, mapping_predicate, confidence,
 #                                 source_predicate and source_assertion (what a source
 #                                 claims), direction, strength, items, line_summary (what
-#                                 a line says), anchor (an evidence line's id on the
+#                                 a line says), publication and publication_title (a
+#                                 paper a curator adds, #44), anchor (an evidence line's id on the
 #                                 page); previous_ids (ids a record had in an older packet
 #                                 format); version (the
 #                                 record version a sign-off applies to); statement_text
@@ -43,6 +45,9 @@
 #   browser_labels: resources     values are resource ids, shown by their names (from the
 #                                 packets' reference snapshots); or the name of an enum:
 #                                 values are shown by its titles (skos:exactMatch → exact match)
+#   browser_lookup: pubmed        on a form field: look the typed id up as it is typed and
+#                                 show what it names (pubmed: the paper's title, kept in
+#                                 the field with browser_role publication_title)
 #   browser_quick: "<v> <v>"      on a sign-off form field: these options get one-click
 #                                 buttons in the table (others are on the record page)
 #   browser_titles: "<Enum> <field>"  on a class-valued slot of the record: the record's
@@ -85,6 +90,10 @@
 #   browser_support: "<title>"    on the history class: curators' current reviews whose
 #                                 outcome has browser_support are evidence, shown under
 #                                 that title
+#   browser_addition_form: <Class>  the class whose slots make the "Add support" form
+#                                 (#44); <Class> is the recorded addition. With
+#                                 browser_support: "<title>", the kind of evidence each
+#                                 addition is shown as under Supported by
 #   browser_vote_form: <Enum>     the class whose slots make the form for agreeing or
 #                                 disagreeing with one part of one support (#45); <Enum>
 #                                 names the parts (aspects) a vote can be about
@@ -627,6 +636,111 @@ classes:
         title: Replaces
         description: The same curator's earlier vote on this part, which stays on record.
 
+  AddedSupport:
+    description: >-
+      Support a curator adds to a record (#44): a paper (PMID) they confirm, for or
+      against the statement. The "Add support" form is generated from this class.
+    annotations:
+      browser_addition_form: AddedSupportDecision
+      # Each addition is shown under Supported by as this kind of evidence.
+      browser_support: Reported in literature
+    attributes:
+      publication:
+        title: Paper
+        description: Its PubMed id, e.g. PMID:12345.
+        range: uriorcurie
+        required: true
+        pattern: "^PMID:[1-9][0-9]*$"
+        annotations:
+          browser_lookup: pubmed  # the page shows the paper's title as it is typed
+          browser_role: publication
+      publication_title:
+        title: Title
+        description: The paper's title, from PubMed when it was added.
+        annotations:
+          browser_widget: hidden  # filled in by the lookup
+          browser_role: publication_title
+      direction:
+        title: Which way it points
+        range: SupportDirection
+        required: true
+        annotations:
+          browser_widget: radio
+      note:
+        title: Note
+        description: Optional, what the paper shows (e.g. "a case report of two siblings").
+        annotations:
+          browser_widget: textarea
+          browser_role: rationale
+
+  AddedSupportDecision:
+    is_a: AddedSupport
+    description: >-
+      Recorded support a curator added. Kept in the decision store with the sign-offs,
+      append-only, but not a sign-off: it does not count towards the record's review
+      status, and the score stays mondo-ai's. A curator adds a paper once; they can
+      withdraw it (SupportWithdrawal), and the addition stays on record.
+    attributes:
+      decision_id:
+        identifier: true
+        title: Addition
+        annotations:
+          browser_role: id
+      format:
+        title: Addition format
+        required: true
+      packet_id:
+        title: Record
+        required: true
+      packet_version:
+        title: Version added to
+        required: true
+        description: The record version the curator saw (D-051).
+      score:
+        title: Score when added
+        range: DecisionScore
+        inlined: true
+        required: true
+      curator:
+        title: Confirmed by
+        range: Curator
+        inlined: true
+        required: true
+      decided_at:
+        title: Added at
+        range: datetime
+        required: true
+        annotations:
+          browser_role: decided_at
+
+  SupportWithdrawal:
+    description: >-
+      A curator's withdrawal of support they added (#44). Append-only: the addition
+      stays on record, and is no longer shown.
+    attributes:
+      decision_id:
+        identifier: true
+        title: Withdrawal
+      format:
+        title: Withdrawal format
+        required: true
+      packet_id:
+        title: Record
+        required: true
+      withdraws:
+        title: Withdraws
+        required: true
+        description: The addition withdrawn.
+      curator:
+        title: Curator
+        range: Curator
+        inlined: true
+        required: true
+      decided_at:
+        title: Withdrawn at
+        range: datetime
+        required: true
+
   DecisionStatement:
     description: The statement a decision is about.
     attributes:
@@ -872,6 +986,20 @@ enums:
           browser_support: supports
       disagree:
         title: Disagree
+        annotations:
+          browser_support: disputes
+
+  SupportDirection:
+    description: Which way support a curator adds points (#44).
+    permissible_values:
+      supports:
+        title: Supports
+        description: The paper supports the statement.
+        annotations:
+          browser_support: supports
+      disputes:
+        title: Disputes
+        description: The paper disputes the statement.
         annotations:
           browser_support: disputes
 
