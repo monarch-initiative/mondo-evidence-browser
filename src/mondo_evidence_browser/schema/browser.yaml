@@ -150,7 +150,7 @@ classes:
           browser_collapsed: Record details
       type:
         annotations:
-          browser_layout: hidden
+          browser_layout: hidden  # BrowserRecord: the packet's type, as the browser's subclass of it
       statement:
         annotations:
           browser_layout: hidden  # it is the heading; its evidence lines are a section
@@ -272,12 +272,19 @@ classes:
           browser_field: label
           browser_filter: true
           browser_titles: StatementPredicate code  # the heading, in words for the predicate
+          browser_collapsed: Record details  # its code and label in full
       object:
         annotations:
           browser_layout: hidden  # shown as the record's Value (object_label)
+      id:
+        title: Statement ID
+        annotations:
+          browser_collapsed: Record details
       statement_text:
+        title: Statement text
         annotations:
           browser_role: statement_text  # the heading when the title template cannot be filled
+          browser_collapsed: Record details
       review_state:
         title: Review state in the evidence packet
         description: >-
@@ -801,11 +808,7 @@ classes:
     slot_usage:
       id:
         annotations:
-          browser_layout: hidden
           browser_role: anchor  # the line's place on the page, for the evidence map's links
-      type:
-        annotations:
-          browser_layout: hidden
       direction_of_evidence_provided:
         title: Direction
         annotations:
@@ -836,12 +839,6 @@ classes:
       browser_renderer: mapping
       browser_votes: mapping assertion  # #45: 👍 / 👎 on each, as on slide 3
     slot_usage: &source_claim
-      id:
-        annotations:
-          browser_layout: hidden
-      type:
-        annotations:
-          browser_layout: hidden
       resource:
         title: Source
         annotations:
@@ -903,9 +900,6 @@ classes:
     annotations:
       browser_overlay: true
     slot_usage:
-      type:
-        annotations:
-          browser_layout: hidden
       resource:
         title: Source
         annotations:

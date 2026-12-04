@@ -238,7 +238,8 @@ def test_overlay_classes_add_display_hints_to_imported_classes(spec: dict[str, A
         assert slots["resource"]["role"] == "source_id"
         assert slots["subject"]["role"] == "source_term"
         assert slots["object"]["role"] == "source_assertion"
-        assert slots["id"]["layout"] == "hidden" and slots["type"]["layout"] == "hidden"
+        # Nico: every data element shows somewhere; the id and type in "Full evidence".
+        assert slots["id"]["layout"] is None and slots["type"]["layout"] is None
 
 
 def test_the_record_page_is_laid_out_from_the_schema(spec: dict[str, Any]) -> None:
@@ -249,6 +250,9 @@ def test_the_record_page_is_laid_out_from_the_schema(spec: dict[str, Any]) -> No
     assert root["inclusion_score"]["collapsed"] == "How the score was computed"
     assert root["record_version"]["collapsed"] == "Record details"
     assert root["statement"]["layout"] == "hidden"  # it is the heading
+    assert (
+        statement["id"]["collapsed"] == statement["statement_text"]["collapsed"] == "Record details"
+    )
     assert spec["lede"] == ["inclusion_score", "summary"]
     assert spec["roles"]["term"] == ["statement", "subject"]
     assert spec["roles"]["term_label"] == ["subject_label"]

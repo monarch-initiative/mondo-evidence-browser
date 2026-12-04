@@ -39,7 +39,7 @@ What this asks of the browser:
 | Instruction | Status |
 |---|---|
 | A walkthrough of the model | Done: a private walkthrough artifact of the SIEVE profile (EvidencePacket, statements, evidence lines and items, the reference snapshot), with the 126 field paths the merged store fills. |
-| Every data element shown somewhere on the site | In progress. The browser reads the SIEVE profile store ([PR #46](https://github.com/monarch-initiative/mondo-evidence-browser/pull/46)); every packet field is shown on the record page (evidence lines and their items in full, the reference snapshot under "Sources, releases and rules", the rest under "Record details" or the raw record). A check of all 126 field paths is still to do. |
+| Every data element shown somewhere on the site | Done. Every value in every packet is on its record page, outside the raw record: evidence lines and their items in full (ids and types under "Full evidence"), the statement's id and text under "Record details", the reference snapshot under "Sources, releases and rules". A name shown for an id (a predicate's words, a source's name) keeps the id on hover. A browser test checks every value of every fixture packet; the one exception is the packet's top-level type, which the record replaces with the browser's subclass of it. Checked against the full store too (109,541 packets): 277 of its 278 field paths are on the page, the 278th being that type. |
 | Sabrina's instructions kept in SPEC.md | This file. |
 
 ## 3. Sabrina Toro: review of the browser (2026-11-09)

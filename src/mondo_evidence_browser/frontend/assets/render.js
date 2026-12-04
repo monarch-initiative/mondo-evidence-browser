@@ -178,7 +178,9 @@ function deepValueWithRole(spec, cls, obj, role, depth = 0) {
 // An item's slots that its card does not show (those without a role), or null.
 function restOf(spec, className, item, depth, ctx) {
   const cls = spec.classes[className];
-  const used = cls.slots.filter((s) => s.role).map((s) => s.name);
+  // A slot shown up front by one of its fields (browser_field: a predicate's label) is
+  // shown in full here too, so nothing in it is only in the raw record.
+  const used = cls.slots.filter((s) => s.role && !s.field).map((s) => s.name);
   const left = cls.slots.some((s) => !used.includes(s.name) && s.layout !== "hidden" && !isEmpty(item[s.name]));
   return left ? renderObject(spec, className, item, depth, { skip: used, ctx }) : null;
 }
@@ -423,6 +425,14 @@ function renderTable(spec, className, items) {
 export function renderValue(spec, slot, value, depth = 0, ctx = null) {
   if (isEmpty(value)) return el("span", { class: "muted" }, "—");
   if (slot.layout === "hidden") return null;
+  // A reference to an object by its id (e.g. a source, "infores:omim"): the id, linked.
+  const isRef = (v) => typeof v === "string";
+  if (slot.kind === "class" && (Array.isArray(value) ? value.every(isRef) : isRef(value))) {
+    const refs = Array.isArray(value) ? value : [value];
+    return refs.length === 1
+      ? renderScalar(spec, "curie", refs[0], { format: "curie" })
+      : renderList(spec, "curie", refs, { format: "curie" });
+  }
   if (slot.kind === "class") {
     const items = slot.multivalued ? (Array.isArray(value) ? value : [value]) : null;
     if (items) {
