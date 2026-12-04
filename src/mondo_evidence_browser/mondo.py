@@ -13,6 +13,9 @@ for candidate statements not in Mondo yet. Supported predicates:
   phenotypic series match either way they are written (``OMIMPS:105400``,
   ``OMIM:PS105400``).
 
+The release also says which of a term's synonyms no IN_MONDO record backs
+(:meth:`MondoRelease.unbacked_synonyms`, #23), with their text as Mondo writes it.
+
 Any other predicate is reported as not checked (``NOT_CHECKED``) rather than guessed:
 add it to :data:`CHECKED_PREDICATES` with a comparison when the release can answer it.
 """
@@ -20,6 +23,7 @@ add it to :data:`CHECKED_PREDICATES` with a comparison when the release can answ
 from __future__ import annotations
 
 import re
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -47,6 +51,14 @@ MAPPINGS = frozenset(
     ]
 )
 MAPPING = re.compile(r"^property_value: (skos:\w+Match) (\S+)")
+
+SCOPE_PREDICATES = {
+    "EXACT": "oboInOwl:hasExactSynonym",
+    "RELATED": "oboInOwl:hasRelatedSynonym",
+    "NARROW": "oboInOwl:hasNarrowSynonym",
+    "BROAD": "oboInOwl:hasBroadSynonym",
+}
+"""Each synonym scope's predicate, as the packets write it."""
 
 CHECKED_PREDICATES = frozenset([*SCOPES, "rdfs:subClassOf", *MAPPINGS])
 """Predicates :meth:`MondoRelease.membership` can check against a release."""
@@ -82,6 +94,8 @@ class MondoTerm:
     name: str | None = None
     synonyms: set[tuple[str, str]] = field(default_factory=set)
     """(normalised text, scope) pairs."""
+    synonym_text: dict[tuple[str, str], str] = field(default_factory=dict)
+    """Each synonym's text as Mondo writes it, by its (normalised text, scope) pair."""
     parents: set[str] = field(default_factory=set)
     mappings: set[tuple[str, str]] = field(default_factory=set)
     """(predicate, :func:`mapping_id`) pairs from ``property_value: skos:…Match`` lines."""
@@ -123,7 +137,9 @@ class MondoRelease:
                     match = SYNONYM.match(line)
                     if match:
                         text = match.group(1).replace('\\"', '"')
-                        term.synonyms.add((normalise_text(text), match.group(2)))
+                        key = (normalise_text(text), match.group(2))
+                        term.synonyms.add(key)
+                        term.synonym_text.setdefault(key, text)
                 elif line.startswith("property_value: skos:"):
                     found = MAPPING.match(line)
                     if found and found.group(1) in MAPPINGS:
@@ -150,6 +166,36 @@ class MondoRelease:
         if predicate in MAPPINGS:
             return (predicate, mapping_id(obj)) in term.mappings
         return False
+
+    def unbacked_synonyms(
+        self, backed: set[tuple[str, str, str]]
+    ) -> Iterator[tuple[str, str, str]]:
+        """Each term's synonyms that no evidence record backs (#23): ``(term, scope,
+        text as Mondo writes it)``, in release order.
+
+        ``backed`` holds ``(term, normalised text, scope)`` for every IN_MONDO synonym
+        record, so a synonym counts as backed exactly when :meth:`contains` would find
+        the record's statement: same text after normalising, same scope. The label is
+        the term's name, not a synonym to back; obsolete terms are left out.
+
+        >>> term = MondoTerm("MONDO:1", "a disease")
+        >>> for text, scope in [("a disease", "EXACT"), ("Other", "EXACT"), ("Other", "BROAD")]:
+        ...     term.synonyms.add((normalise_text(text), scope))
+        ...     term.synonym_text[(normalise_text(text), scope)] = text
+        >>> release = MondoRelease(None, {"MONDO:1": term})
+        >>> sorted(release.unbacked_synonyms({("MONDO:1", "other", "EXACT")}))
+        [('MONDO:1', 'BROAD', 'Other')]
+        """
+        for term in self.terms.values():
+            if term.obsolete:
+                continue
+            name = normalise_text(term.name) if term.name else None
+            for key, text in term.synonym_text.items():
+                normalised, scope = key
+                if scope == "EXACT" and normalised == name:
+                    continue
+                if (term.id, normalised, scope) not in backed:
+                    yield term.id, scope, text
 
     def label(self, term_id: str) -> str | None:
         """The term's name in this release, or None for an id it does not have.

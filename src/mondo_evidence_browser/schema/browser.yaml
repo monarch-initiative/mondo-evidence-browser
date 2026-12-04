@@ -24,7 +24,8 @@
 #                                 title share one fold)
 #   browser_role: <role>          what a slot means to a renderer or the page: lede (the
 #                                 line under the heading), term / term_label (the record's
-#                                 Mondo term), source_name, source_id, source_term,
+#                                 Mondo term), value (what a statement says about the
+#                                 term), source_name, source_id, source_term,
 #                                 source_term_label, via, mapping_predicate, confidence,
 #                                 source_predicate and source_assertion (what a source
 #                                 claims), direction, strength, items, line_summary (what
@@ -183,6 +184,7 @@ classes:
           the term or record it points to.
         annotations:
           browser_layout: hidden  # in the heading
+          browser_role: value  # a Mondo synonym's text fills it on the term page (#23)
           browser_column: 4
           browser_sortable: true
           browser_search: true

@@ -121,6 +121,31 @@ def test_the_term_page_links_out_to_the_term(page: Page, site: Site) -> None:
 def test_a_term_without_records(page: Page, site: Site) -> None:
     _open_term(page, site, "MONDO:9999999")
     expect(page.locator("main")).to_contain_text("No evidence records for MONDO:9999999")
+    expect(page.locator("section.mondo-only")).to_have_count(0)
+
+
+def test_the_term_page_lists_mondo_synonyms_no_record_backs(page: Page, site: Site) -> None:
+    """#23: under the records, the term's Mondo synonyms that no evidence record has,
+    each said as the rows are."""
+    _open_term(page, site, "MONDO:0008814")
+    section = page.locator("section.mondo-only")
+    expect(section.locator("h2")).to_contain_text("In Mondo, no evidence record")
+    expect(section.locator(".term-sentence")).to_have_text(
+        ["“Arginase-1 Deficiency” is an exact synonym"]
+    )
+    # The same text backed under another scope is still listed under this one.
+    _open_term(page, site, "MONDO:0004976")
+    expect(page.locator("section.mondo-only .term-sentence")).to_have_text(
+        ["“Charcot disease” is a related synonym"]
+    )
+
+
+def test_a_term_with_no_records_still_lists_its_mondo_synonyms(page: Page, site: Site) -> None:
+    _open_term(page, site, "MONDO:0004910")
+    expect(page.locator("main")).to_contain_text("No evidence records for MONDO:0004910")
+    sentences = page.locator("section.mondo-only .term-sentence")
+    expect(sentences.filter(has_text="“floppy mitral valve” is an exact synonym")).to_have_count(1)
+    expect(page.locator("section.term-tab")).to_have_count(0)
 
 
 def test_record_pages_and_the_list_link_the_mondo_term_to_its_page(page: Page, site: Site) -> None:

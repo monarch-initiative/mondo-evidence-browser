@@ -89,8 +89,12 @@ ruff. `just test-unit` and `just test-browser` run each half on its own.
   term is the slot with `browser_role: term`; the sentences are `browser_term_title` on
   the predicate's values. The index keeps each term's rows in their own table
   (`term_rows`, clustered on term, tab and order), so a term with thousands of records
-  still reads only a few pages, and never the list's rows. The Mondo id on record pages
-  and in the list links here.
+  still reads only a few pages, and never the list's rows. Under the records, "In Mondo,
+  no evidence record" lists the term's Mondo synonyms that no IN_MONDO record backs
+  (#23), compared as membership is (text and scope; the label is left out), from their
+  own table in the index (`mondo_synonyms`), so they change no tab, count or search. A
+  term with no records still lists them. The Mondo id on record pages and in the list
+  links here.
 - **ORCID login and sign-off:**
   - Curators log in with ORCID using the OpenID Connect implicit flow. That works
     from a static page, so there's no client secret in the browser.
