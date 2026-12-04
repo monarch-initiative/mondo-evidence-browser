@@ -49,8 +49,9 @@ ruff. `just test-unit` and `just test-browser` run each half on its own.
     its own index. Any page of any sort order is a range read of that index, whatever
     its depth, and a direct link to page 10,000 costs the same as page 1.
   - Each filter option shows how many records it would show, within the other filters
-    chosen, from per-combination counts stored at build time (none with a search,
-    which those counts can't include).
+    chosen, from per-combination counts stored at build time. With a search, which
+    those counts can't include, each option and tab is counted by the search index
+    instead, one query each, after the search's rows show.
   - Filtered views continue from the page shown. In another column's order, the
     browser either walks the rank index until it has a page of matches (a common
     filter value) or reads the rarest value's few rows through its filter index and
