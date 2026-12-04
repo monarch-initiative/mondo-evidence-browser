@@ -14,6 +14,7 @@ column: a misspelled ``browser_*`` key, a column on a class-valued slot without
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
@@ -65,6 +66,7 @@ ENUM_VALUE_ANNOTATIONS = {
     "browser_support",
     "browser_role",
     "browser_statement",
+    "browser_term_title",
 }
 
 # What a form field's browser_lookup can look its value up in (the page knows how).
@@ -267,6 +269,29 @@ class _Builder:
                     "which records do not have"
                 )
         return {"path": [*path, field], "templates": templates}
+
+    def term_titles(self, root: str) -> dict[str, str]:
+        """The statement without its subject, by the browser_titles slot's value (#24:
+        browser_term_title), as a term page's rows say it. Paths as for the titles."""
+        found = self.annotated(root, "browser_titles", [], (root,))
+        if found is None:
+            return {}
+        enum = str(_annotations(found[0], SLOT_ANNOTATIONS)["browser_titles"]).split()[0]
+        templates = {
+            value: title
+            for value, pv in (self.sv.get_enum(enum).permissible_values or {}).items()
+            if (title := _annotations(pv, ENUM_VALUE_ANNOTATIONS).get("browser_term_title"))
+        }
+        for value, template in templates.items():
+            missing = [
+                p for p in _template_paths(template) if not self.has_path(root, p.split("."))
+            ]
+            if missing:
+                raise SpecError(
+                    f"browser_term_title of {enum} {value} uses {', '.join(missing)}, "
+                    "which records do not have"
+                )
+        return templates
 
     def class_entry(self, name: str) -> dict[str, Any]:
         cls = self.sv.get_class(name)
@@ -554,6 +579,58 @@ def _addition_spec(
     }
 
 
+def _term_page(
+    columns: list[dict[str, Any]],
+    roles: Mapping[str, list[str]],
+    titles: Mapping[str, Any] | None,
+    term_titles: Mapping[str, str],
+) -> dict[str, Any] | None:
+    """What a term page shows of each record (#24), when records have a Mondo term
+    (browser_role: term): each statement without its subject (``templates``, chosen by
+    the value at ``path``) and the verdict line (``lede``), with the table's columns
+    except those it ``covered`` (the term's own, and what the sentence says). ``fields``
+    are the values the index keeps for it beyond the columns, named like columns: the
+    sentence's, the verdict line and the term's label (for the page's heading).
+
+    >>> cols = [{"name": "term", "path": ["term"]}, {"name": "p__label", "path": ["p", "label"]},
+    ...         {"name": "value", "path": ["value"]}, {"name": "score", "path": ["score"]}]
+    >>> page = _term_page(cols, {"term": ["term"], "lede": ["why"]},
+    ...                   {"path": ["p", "code"]}, {"x:syn": "“{value}” is a synonym of {other}"})
+    >>> page["covered"], [f["name"] for f in page["fields"]]
+    (['term', 'p__label', 'value'], ['p__code', 'value', 'other', 'why'])
+    """
+    term = roles.get("term")
+    if term is None:
+        return None
+    path = titles["path"] if titles and term_titles else None
+    named = list(dict.fromkeys(p for t in term_titles.values() for p in _template_paths(t)))
+    covered = [
+        c["name"]
+        for c in columns
+        if c["path"] in (term, roles.get("term_label"))
+        or (path and c["path"][:-1] == path[:-1])
+        or ".".join(c["path"]) in named
+    ]
+    have = {".".join(c["path"]) for c in columns if c["name"] not in covered}  # shown
+    wanted = [path] if path else []
+    wanted += [p.split(".") for p in named if p not in have]
+    if roles.get("lede"):
+        wanted.append(roles["lede"])
+    if roles.get("term_label"):  # for the page's heading
+        wanted.append(roles["term_label"])
+    fields: list[dict[str, Any]] = []
+    for p in wanted:
+        if all(f["path"] != p for f in fields):
+            fields.append({"name": "__".join(p), "path": list(p)})
+    return {
+        "path": path,
+        "templates": dict(term_titles),
+        "lede": roles.get("lede"),
+        "covered": covered,
+        "fields": fields,
+    }
+
+
 def _statement_parts(statement: str | None) -> list[str]:
     """The parts of a support box a vote's statement names ("{a x}" names x).
 
@@ -667,5 +744,8 @@ def build_view_spec(schema_path: Path = SCHEMA_PATH) -> dict[str, Any]:
         "overlays": overlays,
         "roles": roles,
         "lede": roles.get("lede"),
+        "term_page": _term_page(
+            columns, roles, builder.title_templates(root), builder.term_titles(root)
+        ),
         "explain": explain_class,
     }

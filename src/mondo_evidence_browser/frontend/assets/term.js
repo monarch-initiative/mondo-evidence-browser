@@ -1,7 +1,9 @@
 // A Mondo term's page: every evidence record about one term (the slot with
 // browser_role: term), grouped by tab, at a stable URL (term.html?id=MONDO:…) that
-// Mondo or OLS can link to. Rows come from the index's columns only, through the
-// term index, so a term with thousands of records still reads a few pages.
+// Mondo or OLS can link to. Each row says its statement without the subject, which is
+// the page's term, and its verdict line (#24: the view spec's term_page). Rows come
+// from the index's term table, clustered on term, tab and order, so a term with
+// thousands of records still reads a few pages.
 
 import { renderWho } from "./auth.js";
 import { ident, loadSite, openDb, readMeta } from "./db.js";
@@ -14,10 +16,28 @@ function samePath(a, b) {
   return Boolean(a && b) && a.length === b.length && a.every((step, i) => step === b[i]);
 }
 
+// A row's statement without its subject: the term_page template for the value at its
+// path (e.g. the predicate's code), filled from the row; without one, the values the
+// sentence would have said (e.g. the predicate's label and the value).
+function sentence(spec, row) {
+  const page = spec.term_page;
+  const name = (path) => path.join("__");
+  const template = page.path ? page.templates[row[name(page.path)]] : null;
+  if (template) return template.replace(/\{([\w.]+)\}/g, (_, p) => String(row[name(p.split("."))] ?? ""));
+  const term = [spec.roles?.term, spec.roles?.term_label].filter(Boolean).map(name);
+  return page.covered
+    .filter((c) => !term.includes(c))
+    .map((c) => row[c])
+    .filter((v) => v !== null && v !== undefined && v !== "")
+    .join(" ");
+}
+
 function table(spec, columns, rows) {
+  const lede = spec.term_page.lede ? spec.term_page.lede.join("__") : null;
   const head = el(
     "tr",
     {},
+    el("th", { scope: "col", class: "term-statement-col" }, "Statement"),
     columns.map((c) => el("th", { scope: "col", "data-column": c.name, title: c.description || null }, c.title)),
     viewEvidenceHeader(),
   );
@@ -25,6 +45,12 @@ function table(spec, columns, rows) {
     el(
       "tr",
       { "data-key": row.key },
+      el(
+        "td",
+        { class: "term-statement", "data-label": "Statement" },
+        el("span", { class: "term-sentence" }, sentence(spec, row)),
+        lede && row[lede] ? el("span", { class: "term-verdict" }, String(row[lede])) : null,
+      ),
       columns.map((c) =>
         el(
           "td",
@@ -52,25 +78,24 @@ async function main() {
     const db = await openDb(config);
     const meta = await readMeta(db);
     const termColumn = spec.columns.find((c) => samePath(c.path, spec.roles?.term));
-    if (!termColumn || meta.term_column !== termColumn.name) {
+    if (!termColumn || meta.term_column !== termColumn.name || !meta.term_table || !spec.term_page) {
       throw new Error("this index has no term lookup (a column with browser_role: term)");
     }
     const labelColumn = spec.columns.find((c) => samePath(c.path, spec.roles?.term_label));
-    const shown = spec.columns.filter((c) => c !== termColumn && c !== labelColumn);
-    const names = ["key", ...shown.map((c) => c.name), labelColumn?.name].filter(Boolean);
-    const sort = spec.default_sort;
-    const order = sort ? `${ident(sort.column)} ${sort.direction === "desc" ? "DESC" : "ASC"}, rowid ${sort.direction === "desc" ? "DESC" : "ASC"}` : "rowid";
-    const where = `${ident(termColumn.name)} = ? AND tab = ?`;
+    const shown = spec.columns.filter((c) => !spec.term_page.covered.includes(c.name));
+    const names = meta.term_columns;
+    const where = "term = ? AND tab = ?";
+    const from = ident(meta.term_table);
 
     // Each tab with records in this build: its top rows, and how many there are.
     const tabs = spec.tabs.values.filter((t) => meta.tab_counts?.[t.value]);
     const found = [];
     for (const tab of tabs) {
       const rows = await db.query(
-        `SELECT ${names.map(ident).join(", ")} FROM records WHERE ${where} ORDER BY ${order} LIMIT ${LIMIT}`,
+        `SELECT ${names.map(ident).join(", ")} FROM ${from} WHERE ${where} ORDER BY row LIMIT ${LIMIT}`,
         [id, tab.value],
       );
-      const count = rows.length < LIMIT ? rows.length : (await db.query(`SELECT count(*) AS n FROM records WHERE ${where}`, [id, tab.value]))[0].n;
+      const count = rows.length < LIMIT ? rows.length : (await db.query(`SELECT count(*) AS n FROM ${from} WHERE ${where}`, [id, tab.value]))[0].n;
       found.push({ tab, rows, count });
     }
     status.remove();

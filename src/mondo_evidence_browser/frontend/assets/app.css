@@ -795,3 +795,8 @@ button.vote-disputes[aria-pressed="true"] { background: var(--neg-soft); border-
 }
 .vote-note-form .link { font-size: 0.85rem; }
 .vote-error { grid-column: 1 / -1; margin: 0; font-size: 0.85rem; color: var(--neg); }
+
+/* Term page rows (#24): the statement without its subject, the verdict line under it. */
+td.term-statement { min-width: 16rem; max-width: 32rem; }
+.term-sentence { display: block; font-weight: 550; overflow-wrap: anywhere; }
+.term-verdict { display: block; margin-top: 2px; font-size: 0.84rem; color: var(--muted); }

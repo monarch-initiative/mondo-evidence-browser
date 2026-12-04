@@ -262,28 +262,41 @@ def test_counts_for_every_filter_combination_are_stored(
 def test_records_can_be_looked_up_by_their_mondo_term(
     db: Path, records: list[dict[str, Any]], spec: dict[str, Any]
 ) -> None:
-    """A term page reads all of a term's records, across tabs, with one index lookup."""
+    """A term page reads a tab's top rows from one table clustered on (term, tab, row
+    order): one run of pages, with everything the page shows (#24), the sentence's
+    fields and the verdict line included, and never the records table."""
     meta = EvidenceIndex(db).meta()
-    column = meta["term_column"]
-    assert [c["path"] for c in spec["columns"] if c["name"] == column] == [spec["roles"]["term"]]
-    term = records[0]["statement"]["subject"]
+    table = meta["term_table"]
+    names = meta["term_columns"]
+    shown = [c["name"] for c in spec["columns"] if c["name"] not in spec["term_page"]["covered"]]
+    extra = [f["name"] for f in spec["term_page"]["fields"]]
+    assert names == ["key", *shown, *extra]
     conn = sqlite3.connect(db)
-    query = f'SELECT key, tab FROM records WHERE "{column}" = ? ORDER BY tab'
-    plan = " ".join(row[3] for row in conn.execute(f"EXPLAIN QUERY PLAN {query}", (term,)))
-    assert meta["term_index"] in plan
-    assert "SCAN records" not in plan and "TEMP B-TREE" not in plan
-    found = {key for key, _ in conn.execute(query, (term,))}
-    assert found == {r[spec["key"]] for r in records if r["statement"]["subject"] == term}
-    # The page's query: one tab's top rows in the default order, read in index order.
-    default = spec["default_sort"]
-    page_query = (
-        f'SELECT key FROM records WHERE "{column}" = ? AND tab = ? '
-        f'ORDER BY "{default["column"]}" DESC, rowid DESC LIMIT 200'
+    term = records[0]["statement"]["subject"]
+    query = (
+        f'SELECT {", ".join(f"{chr(34)}{n}{chr(34)}" for n in names)} FROM "{table}" '
+        "WHERE term = ? AND tab = ? ORDER BY row LIMIT 200"
     )
-    plan = " ".join(
-        row[3] for row in conn.execute(f"EXPLAIN QUERY PLAN {page_query}", (term, "IN_MONDO"))
-    )
-    assert meta["term_index"] in plan and "TEMP B-TREE" not in plan
+    tab = records[0]["claim_type"]
+    plan = " ".join(row[3] for row in conn.execute(f"EXPLAIN QUERY PLAN {query}", (term, tab)))
+    assert "SEARCH" in plan and "records" not in plan and "TEMP B-TREE" not in plan
+    # Every record of the term, in each tab in the default order, as the list has them.
+    by_key = {r[spec["key"]]: r for r in records}
+    for tab in {r["claim_type"] for r in records if r["statement"]["subject"] == term}:
+        rows = [dict(zip(names, row, strict=True)) for row in conn.execute(query, (term, tab))]
+        listed = [
+            key
+            for (key,) in conn.execute(
+                'SELECT key FROM records WHERE "statement__subject" = ? AND tab = ? ORDER BY rowid',
+                (term, tab),
+            )
+        ]
+        assert [row["key"] for row in rows] == listed
+        for row in rows:
+            record = by_key[row["key"]]
+            assert row["inclusion_score__summary"] == record["inclusion_score"]["summary"]
+            assert row["statement__predicate__code"] == record["statement"]["predicate"]["code"]
+            assert row["statement__object"] == record["statement"]["object"]
 
 
 def test_earlier_record_ids_resolve_to_the_record(

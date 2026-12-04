@@ -503,3 +503,42 @@ def test_a_lookup_must_be_one_the_browser_knows(tmp_path: Path) -> None:
 
     with pytest.raises(SpecError, match="scopus"):
         build_view_spec(_edit(_schema_copy(tmp_path), edit))
+
+
+def test_the_term_page_says_each_statement_without_its_subject(spec: dict[str, Any]) -> None:
+    """#24: on a term page every row has the same subject, so each statement reads as
+    its predicate and value ("“X” is an exact synonym"), from browser_term_title on
+    the predicate's value, with the record's verdict line under it."""
+    term = spec["term_page"]
+    assert term["path"] == ["statement", "predicate", "code"]
+    assert term["templates"]["oboInOwl:hasExactSynonym"] == "“{object_label}” is an exact synonym"
+    assert term["templates"]["skos:exactMatch"] == (
+        "is an exact match to {object_label} ({statement.object})"
+    )
+    assert term["lede"] == ["inclusion_score", "summary"]
+    # What the index keeps for each row beyond the table's columns: the predicate's code
+    # (which template), the paths the templates name, and the verdict line.
+    fields = {f["name"]: f["path"] for f in term["fields"]}
+    assert fields == {
+        "statement__predicate__code": ["statement", "predicate", "code"],
+        "object_label": ["object_label"],
+        "statement__object": ["statement", "object"],
+        "inclusion_score__summary": ["inclusion_score", "summary"],
+        "subject_label": ["subject_label"],  # the term's label, for the heading
+    }
+    # Columns the page leaves out: the term's own, and what the sentence says.
+    assert set(term["covered"]) == {
+        "statement__subject",
+        "subject_label",
+        "statement__predicate__label",
+        "object_label",
+    }
+
+
+def test_term_titles_name_what_records_have(tmp_path: Path) -> None:
+    def edit(d: dict[str, Any]) -> None:
+        exact = d["enums"]["StatementPredicate"]["permissible_values"]["oboInOwl:hasExactSynonym"]
+        exact["annotations"]["browser_term_title"] = "“{object_text}” is an exact synonym"
+
+    with pytest.raises(SpecError, match="object_text"):
+        build_view_spec(_edit(_schema_copy(tmp_path), edit))
