@@ -61,6 +61,10 @@
 #                                 list's quick buttons can fill it from a row)
 #   browser_title: "{path} ..."   on a value of a browser_titles enum: the heading template
 #                                 for records with that value
+#   browser_term_title: "..."     on a value of a browser_titles enum: the statement without
+#                                 its subject, as a term page's row says it (#24: the
+#                                 subject is the page's term); paths as for browser_title.
+#                                 Without one, the row says the predicate and the value
 #   browser_support: supports|disputes  on a sign-off option: a curator's current review
 #                                 with it shows under the evidence as that class's
 #                                 browser_support (e.g. expert knowledge)
@@ -1048,34 +1052,42 @@ enums:
         title: has exact synonym
         annotations:
           browser_title: "“{object_label}” is an exact synonym of {subject_label} ({statement.subject})"
+          browser_term_title: "“{object_label}” is an exact synonym"
       oboInOwl:hasRelatedSynonym:
         title: has related synonym
         annotations:
           browser_title: "“{object_label}” is a related synonym of {subject_label} ({statement.subject})"
+          browser_term_title: "“{object_label}” is a related synonym"
       oboInOwl:hasNarrowSynonym:
         title: has narrow synonym
         annotations:
           browser_title: "“{object_label}” is a narrow synonym of {subject_label} ({statement.subject})"
+          browser_term_title: "“{object_label}” is a narrow synonym"
       oboInOwl:hasBroadSynonym:
         title: has broad synonym
         annotations:
           browser_title: "“{object_label}” is a broad synonym of {subject_label} ({statement.subject})"
+          browser_term_title: "“{object_label}” is a broad synonym"
       rdfs:subClassOf:
         title: subclass of
         annotations:
           browser_title: "{subject_label} ({statement.subject}) is a subclass of {object_label} ({statement.object})"
+          browser_term_title: "is a subclass of {object_label} ({statement.object})"
       skos:exactMatch:
         title: exact match
         annotations:
           browser_title: "{subject_label} ({statement.subject}) is an exact match to {object_label} ({statement.object})"
+          browser_term_title: "is an exact match to {object_label} ({statement.object})"
       skos:broadMatch:
         title: broad match
         annotations:
           browser_title: "{subject_label} ({statement.subject}) has a broader match in {object_label} ({statement.object})"
+          browser_term_title: "has a broader match in {object_label} ({statement.object})"
       skos:narrowMatch:
         title: narrow match
         annotations:
           browser_title: "{subject_label} ({statement.subject}) has a narrower match in {object_label} ({statement.object})"
+          browser_term_title: "has a narrower match in {object_label} ({statement.object})"
       skos:closeMatch:
         title: close match
       skos:relatedMatch:

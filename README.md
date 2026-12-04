@@ -81,11 +81,16 @@ ruff. `just test-unit` and `just test-browser` run each half on its own.
   the source's record ⟷ the Mondo term, and what the source asserts. Everything else
   in the packet is under each box's "Full evidence" or the folds below.
 - **A stable URL per Mondo term:** `term.html?id=MONDO:0003593` lists every evidence
-  record about that term, by claim type, each with whether it is in Mondo, its score,
-  sources and review status, linking to its record page. Mondo, OLS or a Mondo browser can link
-  to it. The term is the slot with `browser_role: term`; the index looks it up by value
-  (`ix_term`), so a term with thousands of records still reads only a few pages. The
-  Mondo id on record pages and in the list links here.
+  record about that term, by claim type. Each row says its statement without the
+  subject, which is the page's term ("“Christmas disease” is an exact synonym", "is an
+  exact match to hemophilia B (OMIM:306900)"), with the verdict line from the record
+  page under it (#24), then whether it is in Mondo, its score, sources and review
+  status, linking to its record page. Mondo, OLS or a Mondo browser can link to it. The
+  term is the slot with `browser_role: term`; the sentences are `browser_term_title` on
+  the predicate's values. The index keeps each term's rows in their own table
+  (`term_rows`, clustered on term, tab and order), so a term with thousands of records
+  still reads only a few pages, and never the list's rows. The Mondo id on record pages
+  and in the list links here.
 - **ORCID login and sign-off:**
   - Curators log in with ORCID using the OpenID Connect implicit flow. That works
     from a static page, so there's no client secret in the browser.
