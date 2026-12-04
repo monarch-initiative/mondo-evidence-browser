@@ -9,6 +9,11 @@ import { scoreGuide } from "./charts.js";
 
 const PAGE_SIZE = 50;
 
+// A column's name on the tab shown: its tab title where the schema gives one (#36).
+function columnTitle(column, state) {
+  return column.tab_titles?.[state.tab] ?? column.title;
+}
+
 // The first tab that has records; tabs without records are hidden unless opened.
 function defaultTab(spec, meta) {
   if (!spec.tabs) return null;
@@ -177,7 +182,7 @@ function effectiveState(spec, state, meta, total) {
     return {
       state: { ...state, sort: meta.clustered.column, dir: meta.clustered.direction, after: null, before: null },
       notice:
-        `Sorted by ${column?.title ?? "the default order"}: a search with more than ` +
+        `Sorted by ${column ? columnTitle(column, state) : "the default order"}: a search with more than ` +
         `${SORT_SEARCH_LIMIT.toLocaleString()} matches can't be sorted by another column. ` +
         "Narrow the search to sort it.",
     };
@@ -294,7 +299,7 @@ function renderControls(container, spec, state, meta, go) {
       type: "search",
       name: "q",
       value: state.q,
-      placeholder: "Search " + searchable.map((c) => c.title.toLowerCase()).join(", "),
+      placeholder: "Search " + searchable.map((c) => columnTitle(c, state).toLowerCase()).join(", "),
       "aria-label": "Search records",
     });
     // Emptying the box (its clear button, or deleting the text) undoes the search at once,
@@ -328,7 +333,7 @@ function renderControls(container, spec, state, meta, go) {
         }),
     );
     const active = Boolean(state.filters[column.name]);
-    filters.append(el("label", { class: active ? "control active" : "control" }, el("span", { class: "control-label" }, column.title), select));
+    filters.append(el("label", { class: active ? "control active" : "control" }, el("span", { class: "control-label" }, columnTitle(column, state)), select));
   }
   if (!searchable.length) filters.append(submit);
   if (isFiltered(state)) {
@@ -534,10 +539,10 @@ function renderTable(container, spec, state, rows, go, db) {
                 go({ ...state, sort: column.name, dir, page: 1 });
               },
             },
-            column.title,
+            columnTitle(column, state),
             el("span", { class: "sort-mark", "aria-hidden": "true" }, sorted ? (state.dir === "desc" ? " ▾" : " ▴") : ""),
           )
-        : column.title;
+        : columnTitle(column, state);
       const info = column.format === "score" && spec.explain ? scoreInfoButton() : null;
       return el("th", { scope: "col", "aria-sort": ariaSort, "data-column": column.name, title: column.description || null }, label, info);
     }),
@@ -566,7 +571,7 @@ function renderTable(container, spec, state, rows, go, db) {
           "td",
           {
             "data-column": column.name,
-            "data-label": column.title,
+            "data-label": columnTitle(column, state),
             class: [`k-${column.kind}`, column.format ? `f-${column.format}` : ""].join(" ").trim(),
           },
           columnCell(spec, column, row[column.name]),

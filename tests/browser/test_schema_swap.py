@@ -120,7 +120,8 @@ def test_app_renders_the_swapped_schema(page: Page, swapped: tuple[Site, Path]) 
         h.replace("▾", "").replace("▴", "").replace("ⓘ", "").strip()
         for h in page.locator("table.records thead th[data-column]").all_text_contents()
     ]
-    assert headers == [c["title"] for c in spec["columns"]]
+    tab = page.locator("[role=tab][aria-selected=true]").get_attribute("data-tab")
+    assert headers == [c["tab_titles"].get(tab, c["title"]) for c in spec["columns"]]
     assert "Statement" in headers and "Disease" in headers and "Sources" not in headers
     expect(page.get_by_role("tab", name=re.compile("Synonyms"))).to_be_visible()
     page.locator("th[data-column=statement__statement_text] button").click()

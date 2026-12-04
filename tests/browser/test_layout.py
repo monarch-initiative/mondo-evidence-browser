@@ -10,7 +10,8 @@ from tests.browser.conftest import Site
 
 pytestmark = pytest.mark.browser
 
-TITLES = [c["title"] for c in build_view_spec()["columns"]]
+# The default tab, Synonym (C003), names some columns its own way (#36).
+TITLES = [c["tab_titles"].get("C003", c["title"]) for c in build_view_spec()["columns"]]
 
 MEASURE = """() => {
   const table = document.querySelector('table.records');

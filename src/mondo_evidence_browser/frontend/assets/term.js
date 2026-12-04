@@ -55,13 +55,15 @@ async function mondoOnly(spec, db, meta, id) {
   );
 }
 
-function table(spec, columns, rows) {
+// A column's name on this tab: its tab title where the schema gives one (#36).
+function table(spec, tab, columns, rows) {
+  const title = (c) => c.tab_titles?.[tab] ?? c.title;
   const lede = spec.term_page.lede ? spec.term_page.lede.join("__") : null;
   const head = el(
     "tr",
     {},
     el("th", { scope: "col", class: "term-statement-col" }, "Statement"),
-    columns.map((c) => el("th", { scope: "col", "data-column": c.name, title: c.description || null }, c.title)),
+    columns.map((c) => el("th", { scope: "col", "data-column": c.name, title: c.description || null }, title(c))),
     viewEvidenceHeader(),
   );
   const body = rows.map((row) =>
@@ -79,7 +81,7 @@ function table(spec, columns, rows) {
           "td",
           {
             "data-column": c.name,
-            "data-label": c.title,
+            "data-label": title(c),
             class: [`k-${c.kind}`, c.format ? `f-${c.format}` : ""].join(" ").trim(),
           },
           columnCell(spec, c, row[c.name]),
@@ -150,7 +152,7 @@ async function main() {
           { class: "panel term-tab", "data-tab": tab.value },
           el("h2", {}, tab.title, " ", el("span", { class: "count" }, `(${count.toLocaleString()})`)),
           tab.description ? el("p", { class: "muted" }, tab.description) : null,
-          rows.length ? el("div", { class: "table-scroll" }, table(spec, shown, rows)) : el("p", { class: "empty" }, "None."),
+          rows.length ? el("div", { class: "table-scroll" }, table(spec, tab.value, shown, rows)) : el("p", { class: "empty" }, "None."),
           count > rows.length
             ? el(
                 "a",

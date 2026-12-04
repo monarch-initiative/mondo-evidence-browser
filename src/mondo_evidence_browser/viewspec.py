@@ -45,6 +45,7 @@ SLOT_ANNOTATIONS = {
     "browser_quick",
     "browser_titles",
     "browser_lookup",
+    "browser_tab_titles",
 }
 CLASS_ANNOTATIONS = {
     "browser_root",
@@ -99,6 +100,24 @@ def _default_title(name: str) -> str:
 
 class SpecError(ValueError):
     """The schema's browser annotations are inconsistent."""
+
+
+def _tab_titles(text: str | None) -> dict[str, str]:
+    """A column's name on each tab, from ``browser_tab_titles`` ("<tab>: <title>; ...").
+
+    >>> _tab_titles("C003: Synonym; C006: Mapped term")
+    {'C003': 'Synonym', 'C006': 'Mapped term'}
+    >>> _tab_titles(None)
+    {}
+    """
+    titles: dict[str, str] = {}
+    for part in (text or "").split(";"):
+        if part.strip():
+            tab, sep, title = part.partition(":")
+            if not sep or not tab.strip() or not title.strip():
+                raise SpecError(f"browser_tab_titles: expected '<tab>: <title>', got {part!r}")
+            titles[tab.strip()] = title.strip()
+    return titles
 
 
 def _annotations(
@@ -366,6 +385,7 @@ class _Builder:
             "path": path,
             "order": float(ann["browser_column"]),
             "title": slot.title or _default_title(slot.name),
+            "tab_titles": _tab_titles(ann.get("browser_tab_titles")),
             "description": slot.description,
             "kind": kind,
             "enum": enum,
@@ -717,6 +737,11 @@ def build_view_spec(schema_path: Path = SCHEMA_PATH) -> dict[str, Any]:
     roles = builder.roles(root, [], (root,))
 
     tab = tabs[0] if tabs else None
+    tab_values = {v["value"] for v in _enum_values(sv, tab.range)} if tab else set()
+    for column in columns:
+        unknown = sorted(set(column["tab_titles"]) - tab_values)
+        if unknown:
+            raise SpecError(f"column {column['name']}: browser_tab_titles names no tab {unknown}")
     return {
         "schema": {
             "id": sv.schema.id,

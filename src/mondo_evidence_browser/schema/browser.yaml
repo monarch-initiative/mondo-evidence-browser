@@ -7,6 +7,9 @@
 #   browser_key: true             the slot holding the record's stable id (URL key)
 #   browser_tab: true             an enum slot whose permissible values are the tabs
 #   browser_column: <n>           show as a table column, ordered by n
+#   browser_tab_titles: "<tab>: <title>; ..."  a column's name on those tabs, where the
+#                                 slot's title would be too general (#36); other tabs
+#                                 and the record page use the title
 #   browser_preview: <n>          show when a table row is expanded, ordered by n
 #   browser_sortable: true        the column can be sorted (it gets an index)
 #   browser_default_sort: asc|desc   the table's default order
@@ -186,6 +189,8 @@ classes:
           browser_layout: hidden  # in the heading
           browser_role: value  # a Mondo synonym's text fills it on the term page (#23)
           browser_column: 4
+          # First guesses for the curators to correct (#36).
+          browser_tab_titles: "C003: Synonym; C004: Parent term; C006: Mapped term"
           browser_sortable: true
           browser_search: true
       mondo_membership:
@@ -271,6 +276,7 @@ classes:
         title: Predicate
         annotations:
           browser_column: 3
+          browser_tab_titles: "C003: Synonym type; C004: Relation; C006: Match type"
           browser_field: label
           browser_filter: true
           browser_titles: StatementPredicate code  # the heading, in words for the predicate
