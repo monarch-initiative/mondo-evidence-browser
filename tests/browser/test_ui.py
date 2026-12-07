@@ -56,8 +56,34 @@ def test_tabs_and_columns_come_from_the_schema(page: Page, site: Site) -> None:
     expect(tabs.nth(0)).to_have_attribute("aria-selected", "true")
     headers = page.locator("table.records thead th[data-column]").all_text_contents()
     assert [h.replace("▾", "").replace("▴", "").replace("ⓘ", "").strip() for h in headers] == [
-        c["title"] for c in SPEC["columns"]
+        c["tab_titles"].get("C003", c["title"]) for c in SPEC["columns"]
     ]
+
+
+def _header(page: Page, column: str) -> str:
+    text = page.locator(f"table.records thead th[data-column={column}]").inner_text()
+    return text.replace("▾", "").replace("▴", "").replace("ⓘ", "").strip()
+
+
+def test_each_tab_names_its_columns_and_filters_for_its_claim_type(page: Page, site: Site) -> None:
+    """#36: "Value" and "Predicate" say what they are on each tab."""
+    expected = {
+        "C003": ("Synonym", "Synonym type"),
+        "C004": ("Parent term", "Relation"),
+        "C006": ("Mapped term", "Match type"),
+    }
+    for tab, (value, predicate) in expected.items():
+        _open_list(page, site, f"?tab={tab}")
+        assert _header(page, "object_label") == value
+        assert _header(page, "statement__predicate__label") == predicate
+        label = page.locator("[data-filter=statement__predicate__label]").locator("xpath=..")
+        expect(label.locator(".control-label")).to_have_text(predicate)
+        # The names as written: "Mondo" keeps its capital (#36).
+        expect(page.get_by_label("Search records")).to_have_attribute(
+            "placeholder", f"Search: Mondo term, Mondo label, {value}"
+        )
+        cell = page.locator("table.records tbody tr").first.locator("td[data-column=object_label]")
+        expect(cell).to_have_attribute("data-label", value)
 
 
 def test_the_front_page_uses_the_sign_off_words(page: Page, site: Site) -> None:

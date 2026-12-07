@@ -38,7 +38,7 @@ def test_columns_follow_annotation_order(spec: dict[str, Any]) -> None:
     assert columns == [
         ("inclusion_score__value", "Score"),
         ("statement__subject", "Mondo term"),
-        ("subject_label", "Term label"),
+        ("subject_label", "Mondo label"),
         ("statement__predicate__label", "Predicate"),
         ("object_label", "Value"),
         ("mondo_membership", "In Mondo?"),
@@ -545,4 +545,32 @@ def test_term_titles_name_what_records_have(tmp_path: Path) -> None:
         exact["annotations"]["browser_term_title"] = "“{object_text}” is an exact synonym"
 
     with pytest.raises(SpecError, match="object_text"):
+        build_view_spec(_edit(_schema_copy(tmp_path), edit))
+
+
+# --- names per tab (#36) ---------------------------------------------------------
+
+
+def test_a_column_can_be_named_for_each_tab() -> None:
+    """On the Synonyms tab "Value" is the synonym; on Mappings, the mapped term (#36)."""
+    spec = build_view_spec()
+    columns = {c["name"]: c for c in spec["columns"]}
+    assert columns["object_label"]["tab_titles"] == {
+        "C003": "Synonym",
+        "C004": "Parent term",
+        "C006": "Mapped term",
+    }
+    assert columns["statement__predicate__label"]["tab_titles"]["C003"] == "Synonym type"
+    # Elsewhere (a tab without its own name, the record page) the slot's title stands.
+    assert columns["object_label"]["title"] == "Value"
+    assert columns["review_status"]["tab_titles"] == {}
+
+
+def test_a_column_is_named_only_for_tabs_there_are(tmp_path: Path) -> None:
+    def edit(d: dict[str, Any]) -> None:
+        d["classes"]["BrowserRecord"]["attributes"]["object_label"]["annotations"][
+            "browser_tab_titles"
+        ] = "C003: Synonym; C999: Nothing"
+
+    with pytest.raises(SpecError, match="C999"):
         build_view_spec(_edit(_schema_copy(tmp_path), edit))

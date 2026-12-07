@@ -270,7 +270,7 @@ wrong data.
 
 | When this changes… | …change only | What guards it |
 |---|---|---|
-| What is shown: columns, sort, filters, tabs, row preview, form, votes on supports, the "Add support" form, labels, explanations | [`schema/browser.yaml`](src/mondo_evidence_browser/schema/browser.yaml) annotations | Mistakes fail the build; the CI schema-swap test rebuilds with a modified schema |
+| What is shown: columns (and their names on each tab), sort, filters, tabs, row preview, form, votes on supports, the "Add support" form, labels, explanations | [`schema/browser.yaml`](src/mondo_evidence_browser/schema/browser.yaml) annotations | Mistakes fail the build; the CI schema-swap test rebuilds with a modified schema |
 | The upstream evidence schema | `just vendor-schema`, then fix what the build names | A renamed or removed slot that `browser.yaml` refines fails the build |
 | The source packet format | one adapter in [`adapters.py`](src/mondo_evidence_browser/adapters.py) | Unrecognised packets are counted and reported |
 | Score numbers: strengths, priors, k, floor, source quality | upstream: mondo-ai's aggregation rules, frozen in each packet's `reference_snapshot` | The build recomputes every score from its packet and refuses one that does not match; sign-offs record the rule version, so older ones become "signed off on an older version" |

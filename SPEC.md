@@ -186,9 +186,9 @@ Specific questions from Yasemin:
 |---|---|
 | **Summary**: the evidence page doesn't show the synonym (X) anywhere but the title | Done: #6. The heading is the sentence ("“X” is an exact synonym of …"), and each "Supported by" box shows what the source asserts ("has exact synonym: X"). |
 | **Summary**: make clear "accept/reject" means "I agree that X is a synonym for Mondo:1234" | Done: #15, [PR #27](https://github.com/monarch-initiative/mondo-evidence-browser/pull/27). The options read Agree / Disagree and spell out the sentence for each record. |
-| **Home 0**: wording for more than synonyms; a tab per claim type | Done: a tab per claim type, #35. Wording per claim type is #36. |
+| **Home 0**: wording for more than synonyms; a tab per claim type | Done: a tab per claim type, #35. Each tab names "Value" and "Predicate" for its claim type (#36), with first-guess wording for curators to confirm. |
 | **Home 1**: restate the statement under the title | Partly done: it now says curators sign claims off "to say whether they agree or disagree" ([PR #27](https://github.com/monarch-initiative/mondo-evidence-browser/pull/27)). Sabrina's "Proposed:" was left blank; her wording is still welcome. |
-| **Home 2**: clearer names for "Value", "Predicate", "Claim type" | Open: #36. Needs the wording from curators. "Claim type" is now the tab. |
+| **Home 2**: clearer names for "Value", "Predicate", "Claim type" | Partly done (#36): "Claim type" is now the tab, and each tab names the others its own way: Synonym / Synonym type, Parent term / Relation, Mapped term / Match type. These are first guesses; the wording is the curators' to confirm. |
 | **Home 3**: what "candidates" means; put In Mondo / Candidates after the search box | Partly done: In Mondo / Candidate is now a filter after the search box (#35). What "candidate" means is open: #37, needs the discussion she mentions. |
 | **Home 4**: showing "everything" (synonyms, x-refs, …) | Done for what mondo-ai produces: synonyms, subclass placements and mappings ([PR #46](https://github.com/monarch-initiative/mondo-evidence-browser/pull/46)), each checked against Mondo. |
 | **Home 5**: the score explanation behind an "i" on the score column, with an easy summary | Done: #19, [PR #30](https://github.com/monarch-initiative/mondo-evidence-browser/pull/30). |
