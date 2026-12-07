@@ -299,7 +299,8 @@ function renderControls(container, spec, state, meta, go) {
       type: "search",
       name: "q",
       value: state.q,
-      placeholder: "Search " + searchable.map((c) => columnTitle(c, state).toLowerCase()).join(", "),
+      // The names as written, so "Mondo" keeps its capital (#36).
+      placeholder: "Search: " + searchable.map((c) => columnTitle(c, state)).join(", "),
       "aria-label": "Search records",
     });
     // Emptying the box (its clear button, or deleting the text) undoes the search at once,

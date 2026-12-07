@@ -77,8 +77,10 @@ def test_each_tab_names_its_columns_and_filters_for_its_claim_type(page: Page, s
         assert _header(page, "statement__predicate__label") == predicate
         label = page.locator("[data-filter=statement__predicate__label]").locator("xpath=..")
         expect(label.locator(".control-label")).to_have_text(predicate)
-        search = page.get_by_label("Search records")
-        expect(search).to_have_attribute("placeholder", re.compile(value.lower()))
+        # The names as written: "Mondo" keeps its capital (#36).
+        expect(page.get_by_label("Search records")).to_have_attribute(
+            "placeholder", f"Search: Mondo term, Mondo label, {value}"
+        )
         cell = page.locator("table.records tbody tr").first.locator("td[data-column=object_label]")
         expect(cell).to_have_attribute("data-label", value)
 

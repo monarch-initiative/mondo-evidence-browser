@@ -38,7 +38,7 @@ def test_columns_follow_annotation_order(spec: dict[str, Any]) -> None:
     assert columns == [
         ("inclusion_score__value", "Score"),
         ("statement__subject", "Mondo term"),
-        ("subject_label", "Term label"),
+        ("subject_label", "Mondo label"),
         ("statement__predicate__label", "Predicate"),
         ("object_label", "Value"),
         ("mondo_membership", "In Mondo?"),

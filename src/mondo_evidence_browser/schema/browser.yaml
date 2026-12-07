@@ -172,7 +172,7 @@ classes:
           browser_collapsed: Sources, releases and rules
     attributes:
       subject_label:
-        title: Term label
+        title: Mondo label
         description: The Mondo term's label in the Mondo release compared against.
         annotations:
           browser_layout: hidden  # in the heading
