@@ -159,13 +159,47 @@ def test_each_filter_option_is_counted_within_the_other_filters(page: Page, big_
     expect(page.locator("#count")).to_contain_text(f"of {candidates:,} records")
 
 
-def test_with_a_search_the_filter_options_show_no_counts(page: Page, site: Site) -> None:
-    """The stored counts ignore the search words, so they would overstate."""
-    _open_list(page, site, "?q=deficiency")
-    options = page.locator("select[data-filter=mondo_membership] option:not([value=''])")
-    expect(options).not_to_have_count(0)
-    for text in options.all_inner_texts():
-        assert "(" not in text, text
+def test_with_a_search_each_filter_option_and_tab_counts_the_matches(
+    page: Page, big_site: Site
+) -> None:
+    """With a search, an option or tab says how many of the search's matches it would
+    show, counted by the search index, never by reading rows."""
+    _open_list(page, big_site, "?tab=C003&q=deficiency")
+
+    def matches(where: str = "") -> int:
+        return len(
+            _keys(
+                big_site,
+                "SELECT key FROM records WHERE rowid IN "
+                f"(SELECT rowid FROM search WHERE search MATCH ?){where}",
+                '"deficiency"*',
+            )
+        )
+
+    membership = page.locator("select[data-filter=mondo_membership]")
+    shown = membership.locator("option:not([value=''])")
+    expect(shown).not_to_have_count(0)
+    values = shown.evaluate_all("options => options.map((o) => o.value)")
+    for value in values:
+        n = matches(f" AND tab = 'C003' AND mondo_membership = '{value}'")
+        expect(membership.locator(f"option[value='{value}']")).to_contain_text(f"({n:,})")
+    for tab in big_site.meta["tab_counts"]:
+        n = matches(f" AND tab = '{tab}'")
+        locator = page.locator(f"[role=tab][data-tab={tab}] .tab-count")
+        if n:
+            expect(locator).to_have_text(f"{n:,}")
+    read = page.evaluate("async () => await window.__meb.bytesRead()")
+    assert read < (big_site.root / "evidence.db").stat().st_size * 0.2
+    # Picking an option shows as many records as it said.
+    candidates = matches(" AND tab = 'C003' AND mondo_membership = 'CANDIDATE'")
+    membership.select_option("CANDIDATE")
+    expect(page.locator("#count")).to_contain_text(f"of {candidates:,} records")
+    predicate = page.locator("select[data-filter=statement__predicate__label]")
+    exact = matches(
+        " AND tab = 'C003' AND mondo_membership = 'CANDIDATE'"
+        " AND statement__predicate__label = 'has exact synonym'"
+    )
+    expect(predicate.locator("option[value='has exact synonym']")).to_contain_text(f"({exact:,})")
 
 
 def test_view_evidence_opens_the_record_at_its_stable_url(page: Page, site: Site) -> None:

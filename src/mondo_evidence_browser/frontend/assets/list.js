@@ -120,6 +120,39 @@ async function countRows(db, spec, state, meta) {
   return row.n;
 }
 
+// With a search, what each tab and filter option would show: the stored counts can't
+// include the search words, so each is one count of the search index, as countRows does.
+// A tab is counted as opening it leaves it (no filters); an option within the others.
+async function searchCounts(db, spec, state, meta) {
+  const tabs = {};
+  for (const tab of spec.tabs?.values || []) {
+    if (meta.tab_counts?.[tab.value]) tabs[tab.value] = await countRows(db, spec, { ...state, tab: tab.value, filters: {} }, meta);
+  }
+  const options = {};
+  for (const column of spec.columns.filter((c) => c.filter)) {
+    options[column.name] = {};
+    for (const value of Object.keys(meta.filter_values?.[state.tab ?? ""]?.[column.name] || {})) {
+      const filters = { ...state.filters, [column.name]: value };
+      options[column.name][value] = await countRows(db, spec, { ...state, filters }, meta);
+    }
+  }
+  return { tabs, options };
+}
+
+// Puts a search's counts on the tabs and filter options already drawn.
+function showSearchCounts(tabs, controls, counts) {
+  for (const [tab, n] of Object.entries(counts.tabs)) {
+    const badge = tabs.querySelector(`[data-tab="${CSS.escape(tab)}"] .tab-count`);
+    if (badge) badge.textContent = n.toLocaleString();
+  }
+  for (const [name, values] of Object.entries(counts.options)) {
+    for (const [value, n] of Object.entries(values)) {
+      const option = controls.querySelector(`select[data-filter="${CSS.escape(name)}"] option[value="${CSS.escape(value)}"]`);
+      if (option) option.textContent = `${option.dataset.label} (${n.toLocaleString()})`;
+    }
+  }
+}
+
 // The view first-page.json holds for each tab: the default sort, page 1, no search or
 // filters. It shows without the database, which then opens in the background.
 function isDefaultView(spec, state) {
@@ -277,7 +310,8 @@ function renderTabs(container, spec, state, meta, go) {
           onclick: () => go({ ...state, tab: tab.value, page: 1, filters: {} }),
         },
         tab.title,
-        el("span", { class: "tab-count" }, count.toLocaleString()),
+        // A search's count per tab follows its rows (searchCounts).
+        el("span", { class: "tab-count" }, state.q ? "…" : count.toLocaleString()),
       ),
     );
   }
@@ -307,8 +341,8 @@ function renderControls(container, spec, state, meta, go) {
   const filters = el("div", { class: "filter-row" });
   for (const column of spec.columns.filter((c) => c.filter)) {
     // Each option counts the records it would show: within the other filters chosen,
-    // from the per-combination counts stored at build time. A search is counted by the
-    // search index alone, one query per view, so with one the options show no counts.
+    // from the per-combination counts stored at build time. With a search those counts
+    // would overstate, so the options wait for the search's own (searchCounts).
     const values = {};
     for (const value of Object.keys(meta.filter_values?.[state.tab ?? ""]?.[column.name] || {})) {
       values[value] = state.q ? null : filteredCount({ ...state, filters: { ...state.filters, [column.name]: value } }, meta);
@@ -324,7 +358,7 @@ function renderControls(container, spec, state, meta, go) {
         .map(([value, n]) => {
           const label = column.enum ? enumEntry(spec, column.enum, value)?.title || value : value;
           const text = n === null ? label : `${label} (${n.toLocaleString()})`;
-          return el("option", { value, selected: state.filters[column.name] === value }, text);
+          return el("option", { value, "data-label": label, selected: state.filters[column.name] === value }, text);
         }),
     );
     const active = Boolean(state.filters[column.name]);
@@ -640,7 +674,9 @@ async function main() {
     const notice = document.getElementById("notice");
     const pager = document.getElementById("pager");
 
+    let shownView = 0;
     async function show(state) {
+      const view = ++shownView;
       const live = recentStatuses(config);
       renderTabs(tabs, spec, state, meta, go);
       renderControls(controls, spec, state, meta, go);
@@ -656,6 +692,11 @@ async function main() {
       notice.hidden = !shown.notice;
       renderTable(table, spec, shown.state, rows, go, dbReady);
       renderPager(pager, shown.state, total, rows, go);
+      // A search's counts on the tabs and options come after its rows.
+      if (state.q && db && meta.fts_tokens) {
+        const counts = await searchCounts(db, spec, state, meta);
+        if (view === shownView) showSearchCounts(tabs, controls, counts);
+      }
       document.body.dataset.loading = "false";
       live.then((statuses) => applyLive(table, spec, statuses));
     }
