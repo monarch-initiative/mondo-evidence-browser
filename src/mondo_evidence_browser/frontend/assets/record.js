@@ -378,18 +378,17 @@ async function main() {
     renderWho(document.getElementById("who"), config, el);
     const id = new URLSearchParams(location.search).get("id");
     const db = await openDb(config);
-    const meta = await readMeta(db);
+    // The record first: the index's metadata is needed only when it is not there.
     const record = id ? await getRecord(db, id) : null;
-    if (!record && id) {
+    if (!record) {
+      const meta = await readMeta(db);
       // A link to an id the record had in an older packet format: go to its record now.
-      const key = await currentKey(db, meta, id);
+      const key = id ? await currentKey(db, meta, id) : null;
       if (key) {
         location.replace(`record.html?id=${encodeURIComponent(key)}${location.hash}`);
         return;
       }
-    }
-    status.remove();
-    if (!record) {
+      status.remove();
       document.title = "No evidence record";
       article.replaceChildren(
         el("h1", {}, "No evidence record"),
@@ -398,6 +397,7 @@ async function main() {
       );
       return;
     }
+    status.remove();
     const heading = recordHeading(spec, record);
     document.title = heading.map((part) => (typeof part === "string" ? part : part.textContent)).join("");
     const lede = spec.lede ? getPath(record, spec.lede) : null;
@@ -421,6 +421,8 @@ async function main() {
       ...folded,
       el("details", { class: "raw-record" }, el("summary", {}, "Raw record"), el("pre", { class: "raw" }, JSON.stringify(record, null, 2))),
     );
+    // Read once the record is on screen: the sign-off form's term labels need it.
+    const meta = await readMeta(db);
     const live = { seen: null };
     // Curators' reviews (#43) and the support they added (#44) follow the sources'
     // boxes, then the form to add support.

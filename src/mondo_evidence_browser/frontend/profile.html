@@ -21,6 +21,10 @@
   <link rel="modulepreload" href="assets/forms.js">
   <link rel="modulepreload" href="assets/render.js">
   <link rel="modulepreload" href="assets/service.js">
+  <!-- The database engine and its worker, fetched now: the page opens the index as soon
+       as its scripts run, and the engine is the largest download. -->
+  <link rel="preload" href="vendor/sql.js-httpvfs/sql-wasm.wasm" as="fetch" crossorigin>
+  <link rel="preload" href="vendor/sql.js-httpvfs/sqlite.worker.js" as="fetch" crossorigin>
   <script src="vendor/sql.js-httpvfs/index.js"></script>
   <script type="module" src="assets/profile.js"></script>
 </head>
