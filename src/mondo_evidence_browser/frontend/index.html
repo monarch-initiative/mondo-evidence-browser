@@ -4,11 +4,22 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Mondo Evidence Browser</title>
+  <script>
+    // What the page needs first, asked for now rather than once its scripts have loaded;
+    // loadJSON (db.js) takes each up once.
+    window.mebEarly = Object.fromEntries(["view-spec.json", "config.json", "first-page.json"].map((path) => {
+      const response = fetch(path, { cache: "no-cache" });
+      response.catch(() => {}); // a failure surfaces where loadJSON awaits it
+      return [path, response];
+    }));
+  </script>
   <link rel="icon" href="assets/mondo-logo.svg" type="image/svg+xml">
   <link rel="stylesheet" href="assets/app.css">
   <link rel="modulepreload" href="assets/auth.js">
+  <link rel="modulepreload" href="assets/charts.js">
   <link rel="modulepreload" href="assets/db.js">
   <link rel="modulepreload" href="assets/render.js">
+  <link rel="modulepreload" href="assets/service.js">
   <script src="vendor/sql.js-httpvfs/index.js"></script>
   <script type="module" src="assets/list.js"></script>
 </head>

@@ -224,16 +224,29 @@ function effectiveState(spec, state, meta, total) {
 }
 
 // Rows are stored in the default order, so in that order a filtered or searched page is
-// a slice of the search index's matching row ids, then one read of just those rows.
+// a slice of the matching row ids, then one read of just those rows. One filter takes
+// its ids from its (tab, column) index, which holds them in row order: a few pages read.
+// Several filters or a search take them from the search index, which intersects them
+// without reading rows, but reads each term's whole list of rows to do it.
 async function fetchByRowOrder(db, spec, state, meta) {
-  const match = matchExpression(state, meta);
-  if (match === null) return [];
   const forward = state.dir === meta.clustered.direction;
   const order = forward ? "ASC" : "DESC";
-  const ids = await db.query(
-    `SELECT rowid AS id FROM search WHERE search MATCH ? ORDER BY rowid ${order} LIMIT ? OFFSET ?`,
-    [match, PAGE_SIZE, (state.page - 1) * PAGE_SIZE],
-  );
+  const slice = [PAGE_SIZE, (state.page - 1) * PAGE_SIZE];
+  let ids;
+  if (!state.q && Object.keys(state.filters).length === 1) {
+    const where = whereClause(spec, state);
+    ids = await db.query(`SELECT rowid AS id FROM records${where.sql} ORDER BY rowid ${order} LIMIT ? OFFSET ?`, [
+      ...where.params,
+      ...slice,
+    ]);
+  } else {
+    const match = matchExpression(state, meta);
+    if (match === null) return [];
+    ids = await db.query(`SELECT rowid AS id FROM search WHERE search MATCH ? ORDER BY rowid ${order} LIMIT ? OFFSET ?`, [
+      match,
+      ...slice,
+    ]);
+  }
   if (!ids.length) return [];
   const columns = ["key", ...spec.columns.map((c) => c.name)].map(ident).join(", ");
   const marks = ids.map(() => "?").join(", ");

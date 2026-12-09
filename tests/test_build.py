@@ -81,6 +81,29 @@ def test_assets_are_versioned_by_content(tmp_path: Path) -> None:
         assert '"assets/app.css' not in html
 
 
+def test_pages_fetch_their_whole_script_graph_at_once() -> None:
+    """Each page preloads every module its script imports, however deep, so the browser
+    fetches them in one round rather than one round per level of imports."""
+    from mondo_evidence_browser.build import FRONTEND
+
+    def imports(entry: str) -> set[str]:
+        seen: set[str] = set()
+        todo = [entry]
+        while todo:
+            text = (FRONTEND / "assets" / todo.pop()).read_text()
+            for name in re.findall(r'^import [^;]*?from "\./([\w-]+\.js)";', text, re.M | re.S):
+                if name not in seen:
+                    seen.add(name)
+                    todo.append(name)
+        return seen - {entry}
+
+    for page in ["index.html", "record.html", "term.html", "profile.html"]:
+        html = (FRONTEND / page).read_text()
+        [entry] = re.findall(r'<script type="module" src="assets/([\w-]+\.js)">', html)
+        preloaded = set(re.findall(r'<link rel="modulepreload" href="assets/([\w-]+\.js)">', html))
+        assert imports(entry) <= preloaded, (page, sorted(imports(entry) - preloaded))
+
+
 def test_site_config_for_a_small_database(tmp_path: Path) -> None:
     build(config(tmp_path))
     site_config = json.loads((tmp_path / "site" / "config.json").read_text())

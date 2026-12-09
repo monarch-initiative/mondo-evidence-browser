@@ -10,8 +10,11 @@ export function siteUrl(path) {
   return new URL(path, siteRoot).href;
 }
 
+// A file the page's head already asked for (window.mebEarly) is taken from there, once.
 export async function loadJSON(path) {
-  const response = await fetch(siteUrl(path), { cache: "no-cache" });
+  const early = window.mebEarly?.[path];
+  if (early) delete window.mebEarly[path];
+  const response = await (early ?? fetch(siteUrl(path), { cache: "no-cache" }));
   if (!response.ok) throw new Error(`${path}: HTTP ${response.status}`);
   return response.json();
 }
