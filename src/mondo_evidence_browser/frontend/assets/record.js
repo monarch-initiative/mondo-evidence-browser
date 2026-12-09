@@ -5,8 +5,9 @@
 
 import { currentUser, login, renderWho } from "./auth.js";
 import { currentKey, getRecord, loadSite, openDb, readMeta } from "./db.js";
-import { addSupport, castVote, decisions, signOff, withdrawSupport } from "./service.js";
+import { addSupport, castVote, decisions, getProfile, signOff, withdrawSupport } from "./service.js";
 import { LOOKUPS } from "./lookups.js";
+import { formField, termLabels } from "./forms.js";
 import { evidenceMap, recordGauge } from "./charts.js";
 import {
   addedSupport,
@@ -203,64 +204,6 @@ function renderHistory(container, spec, decisions, current = []) {
   );
 }
 
-// A form field. A radio option with a meaning (browser_meaning) has it spelled out from
-// the record under the options, as the option's accessible description.
-function formField(spec, field, record, prefix = "field") {
-  const id = `${prefix}-${field.name}`;
-  if (field.widget === "hidden") return el("input", { type: "hidden", id, name: field.name });
-  const label = el("span", { class: "field-label" }, slotTitle(field), field.required ? null : el("span", { class: "muted" }, " (optional)"));
-  const hint = field.description ? el("span", { class: "hint" }, field.description) : null;
-  if (field.widget === "radio" && field.options) {
-    const meaningId = (o) => `${id}-${o.value}-meaning`;
-    const meanings = field.options.filter((o) => o.meaning);
-    return el(
-      "fieldset",
-      { class: "field radio-group", "data-field": field.name },
-      el("legend", {}, label),
-      field.options.map((o) =>
-        el(
-          "label",
-          { class: "radio", title: o.meaning ? null : o.description || null },
-          el("input", {
-            type: "radio",
-            id: `${id}-${o.value}`,
-            name: field.name,
-            value: o.value,
-            required: field.required,
-            "aria-describedby": o.meaning ? meaningId(o) : null,
-          }),
-          " ",
-          o.title || o.value,
-        ),
-      ),
-      meanings.length
-        ? el(
-            "ul",
-            { class: "option-meanings" },
-            meanings.map((o) =>
-              el("li", {}, el("strong", {}, `${o.title}: `), el("span", { id: meaningId(o) }, fillTemplate(o.meaning, record))),
-            ),
-          )
-        : null,
-      hint,
-    );
-  }
-  let input;
-  if (field.options) {
-    input = el(
-      "select",
-      { id, name: field.name, required: field.required },
-      el("option", { value: "" }, "—"),
-      field.options.map((o) => el("option", { value: o.value }, o.title || o.value)),
-    );
-  } else if (field.widget === "textarea") {
-    input = el("textarea", { id, name: field.name, rows: 2, required: field.required });
-  } else {
-    input = el("input", { id, name: field.name, required: field.required });
-  }
-  return el("label", { class: "field", for: id, "data-field": field.name }, label, input, hint);
-}
-
 // The "Add support" form (#44), from the view spec's addition form: a field with a
 // browser_lookup shows what the typed id names as it is typed (a paper's title), and
 // keeps it in the field with the lookup's role (publication_title). Sent on the
@@ -335,7 +278,7 @@ function addSupportForm(spec, config, record, user, onAdded) {
 
 // `live.seen` is the latest decision this page has shown; a sign-off sends it, so the
 // service refuses it if another curator has decided since, and the page shows theirs.
-function renderSignOff(container, spec, config, record, live, loadHistory) {
+function renderSignOff(container, spec, config, record, live, loadHistory, terms) {
   container.replaceChildren(el("h2", {}, "Sign-off"));
   if (!spec.form) return;
   if (!config.service) {
@@ -365,6 +308,7 @@ function renderSignOff(container, spec, config, record, live, loadHistory) {
         `(${at("rule")} ${at("rule_version")}), as ${user.name || user.orcid}. ` +
         "Sign-offs are permanent; a later decision is added on top.",
     ),
+    spec.profile ? profileNote(spec, config, user, terms) : null,
     el("button", { class: "button", type: "submit" }, "Record sign-off"),
     message,
   );
@@ -390,6 +334,40 @@ function renderSignOff(container, spec, config, record, live, loadHistory) {
     await loadHistory();
   });
   container.append(form);
+}
+
+// Which reviewer profile (#65) a sign-off will be recorded with, filled in once it is read.
+function profileNote(spec, config, user, { db, meta }) {
+  const note = el("p", { class: "profile-note muted" }, "Reading your reviewer profile…");
+  (async () => {
+    const found = await getProfile(config, user.orcid);
+    const profile = found.ok ? found.body.profile : null;
+    if (!profile) {
+      note.replaceChildren(
+        "You have no reviewer profile yet, so your review will not say who you are as a reviewer. ",
+        el("a", { href: "profile.html" }, "Make your profile"),
+        ".",
+      );
+      return;
+    }
+    const parts = [];
+    for (const field of spec.profile.fields) {
+      const value = profile[field.name];
+      if (isEmpty(value)) continue;
+      if (field.lookup === "mondo_terms") {
+        const labels = await termLabels(db, meta, value);
+        parts.push(`${slotTitle(field)}: ${value.map((id) => labels[id] || id).join(", ")}`);
+      } else {
+        parts.push(field.options?.find((o) => o.value === value)?.title || String(value));
+      }
+    }
+    note.replaceChildren(
+      `Your review is recorded with your reviewer profile: ${parts.join("; ")}. `,
+      el("a", { href: "profile.html" }, "Edit your profile"),
+      ".",
+    );
+  })();
+  return note;
 }
 
 async function main() {
@@ -498,7 +476,7 @@ async function main() {
         cell.replaceChildren(renderValue(spec, { ...column, layout: null }, result.body.status));
       }
     }
-    renderSignOff(signoff, spec, config, record, live, loadHistory);
+    renderSignOff(signoff, spec, config, record, live, loadHistory, { db, meta });
     const user = currentUser();
     if (evidence && spec.addition && config.service && user) {
       evidence.append(addSupportForm(spec, config, record, user, loadHistory));

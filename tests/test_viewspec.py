@@ -119,7 +119,8 @@ def test_form_comes_from_the_form_class(spec: dict[str, Any]) -> None:
     form = spec["form"]
     assert form["class"] == "SignOff"
     fields = {f["name"]: f for f in form["fields"]}
-    assert list(fields) == ["outcome", "rationale", "guideline", "perspective"]
+    # Perspective comes from the reviewer's profile now (#65).
+    assert list(fields) == ["outcome", "rationale", "guideline"]
     outcome = fields["outcome"]
     assert outcome["required"] and outcome["widget"] == "radio"
     assert [o["value"] for o in outcome["options"]] == [
@@ -577,3 +578,29 @@ def test_a_column_is_named_only_for_tabs_there_are(tmp_path: Path) -> None:
 
     with pytest.raises(SpecError, match="C999"):
         build_view_spec(_edit(_schema_copy(tmp_path), edit))
+
+
+def test_reviewers_describe_themselves_in_a_profile(spec: dict[str, Any]) -> None:
+    """#65: a reviewer's profile, linked to their ORCID: their perspective from a list and
+    their specialties as Mondo terms. Decisions record it, so the sign-off form no longer
+    asks for a perspective."""
+    profile = spec["profile"]
+    assert profile["class"] == "ReviewerProfile"
+    assert profile["record_class"] == "ReviewerProfileRecord"
+    assert profile["title"] == "Your reviewer profile"
+    fields = {f["name"]: f for f in profile["fields"]}
+    assert list(fields) == ["perspective", "specialties"]
+    perspective = fields["perspective"]
+    assert perspective["required"] and perspective["widget"] == "radio"
+    assert [o["value"] for o in perspective["options"]] == [
+        "clinician",
+        "researcher",
+        "ontology_curator",
+        "patient_advocate",
+        "other",
+    ]
+    specialties = fields["specialties"]
+    assert not specialties["required"] and specialties["multivalued"]
+    assert specialties["lookup"] == "mondo_terms"  # picked from the Mondo release
+    assert specialties["pattern"] == "^MONDO:[0-9]{7}$"
+    assert "perspective" not in [f["name"] for f in spec["form"]["fields"]]

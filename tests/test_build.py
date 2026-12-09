@@ -12,6 +12,7 @@ from mondo_evidence_browser.build import BuildConfig, build
 from mondo_evidence_browser.decisions import DecisionLog
 from mondo_evidence_browser.index import EvidenceIndex
 from mondo_evidence_browser.model import packet_version
+from mondo_evidence_browser.mondo import MondoRelease
 from mondo_evidence_browser.viewspec import build_view_spec
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -449,3 +450,36 @@ def test_the_index_lists_mondo_synonyms_no_record_backs(tmp_path: Path) -> None:
     assert "SEARCH" in plan and "SCAN" not in plan
     # Not records: the tabs and their counts are as they were.
     assert meta["record_count"] == 24
+
+
+def test_the_index_lists_mondo_terms_to_pick_specialties_from(tmp_path: Path) -> None:
+    """#65: a reviewer's specialties are Mondo terms, picked by name or id. The index has
+    every current term of the Mondo release the build checked against, with its label,
+    looked up by id and searched by name, so the profile page needs no other service."""
+    import sqlite3
+
+    build(config(tmp_path))
+    index = tmp_path / "var" / "evidence.db"
+    meta = EvidenceIndex(index).meta()
+    terms, search = meta["mondo_terms"], meta["mondo_terms_search"]
+    conn = sqlite3.connect(index)
+    label = f'SELECT label FROM "{terms}" WHERE id = ?'
+    assert conn.execute(label, ("MONDO:0008814",)).fetchone() == ("arginase deficiency",)
+    # Every term, not only those with records.
+    assert conn.execute(label, ("MONDO:0004910",)).fetchone() == ("mitral valve prolapse",)
+    plan = " ".join(r[3] for r in conn.execute(f"EXPLAIN QUERY PLAN {label}", ("x",)))
+    assert "SEARCH" in plan and "SCAN" not in plan
+
+    def named(words: str) -> list[str]:
+        query = (
+            f'SELECT t.id FROM "{search}" s JOIN "{terms}" t ON t.rowid = s.rowid '
+            f'WHERE "{search}" MATCH ? ORDER BY s.rank LIMIT 10'
+        )
+        return [row[0] for row in conn.execute(query, (words,))]
+
+    assert named("arginase") == ["MONDO:0008814"]
+    assert sorted(named("complex regional pain*")) == ["MONDO:0011441", "MONDO:0020572"]
+    # Obsolete terms are not offered.
+    assert MondoRelease.from_obo(FIXTURES / "mondo_subset.obo").terms["MONDO:0000000"].obsolete
+    assert conn.execute(label, ("MONDO:0000000",)).fetchone() is None
+    assert named("obsolete") == []

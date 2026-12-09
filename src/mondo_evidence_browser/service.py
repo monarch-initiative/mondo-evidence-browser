@@ -58,7 +58,9 @@ from mondo_evidence_browser.decisions import (
     DecisionStore,
     Refusal,
     add_support,
+    current_profile,
     record_history,
+    save_profile,
     sign_off,
     vote,
     withdraw_support,
@@ -223,6 +225,12 @@ class AdditionRequest(BaseModel):
 
     seen_version: str
     seen_rule_version: str | None = None
+    values: dict[str, Any]
+
+
+class ProfileRequest(BaseModel):
+    """A reviewer's profile (#65): the profile form's values."""
+
     values: dict[str, Any]
 
 
@@ -443,6 +451,43 @@ def create_service(
         if isinstance(identity, str):
             return _error(401, identity)
         return identity
+
+    @app.get("/api/profiles/{orcid:path}", response_model=None)
+    def profile(orcid: str) -> JSONResponse | dict[str, Any]:
+        """A reviewer's current profile (#65), or null if they have none."""
+        if not ORCID_PATTERN.search(orcid):
+            return _error(422, f"{orcid} is not an ORCID iD.")
+        try:  # the decision store may be GitHub, an external system
+            return {"profile": current_profile(log, normalise_orcid(orcid))}
+        except DecisionStoreError as error:
+            return _error(503, str(error))
+
+    @app.post("/api/profile", status_code=201, response_model=None)
+    async def save_reviewer_profile(
+        body: ProfileRequest,
+        authorization: str | None = Header(default=None),
+    ) -> JSONResponse | dict[str, Any]:
+        if spec.get("profile") is None:
+            return _error(503, "Reviewer profiles are not configured in this schema.")
+        identity = await _curator_identity(authorization, "Saving a profile")
+        if isinstance(identity, JSONResponse):
+            return identity
+        try:  # the decision store may be GitHub, an external system
+            result = save_profile(
+                log,
+                registry,
+                spec["profile"],
+                values=body.values,
+                orcid=identity.orcid,
+                name=identity.name,
+                now=datetime.now(UTC).replace(microsecond=0),
+                open_sign_off=settings.open_sign_off,
+            )
+        except DecisionStoreError as error:
+            return _error(503, f"The profile could not be saved: {error}")
+        if isinstance(result, Refusal):
+            return _error(result.status_code, result.message)
+        return {"profile": result}
 
     @app.get("/api/records/{record_id:path}", response_model=None)
     def record(record_id: str) -> JSONResponse | dict[str, Any]:

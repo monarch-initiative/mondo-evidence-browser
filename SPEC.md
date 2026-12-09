@@ -203,7 +203,7 @@ Specific questions from Yasemin:
 | **Reviewing**: what reviewing means; be clear what is approved | Done for the statement (#15). Agreeing with each support (section 4, slide 3) waits for the port. |
 | **Reviewing**: one review per person, who can change their mind | Done: #16, [PR #28](https://github.com/monarch-initiative/mondo-evidence-browser/pull/28), with each curator's current review summed up on the record page ([PR #29](https://github.com/monarch-initiative/mondo-evidence-browser/pull/29)). |
 | **Reviewing**: "Guideline or SOP" as a list of Mondo-approved SOPs | Open: #39. Needs the list of SOPs. |
-| **Reviewing**: "perspective" from a list, or tied to the reviewer's ORCID | Open: #40. |
+| **Reviewing**: "perspective" from a list, or tied to the reviewer's ORCID | Done for both (#65): a reviewer profile linked to their ORCID, with a perspective from a list and specialties picked from Mondo. Each review records the profile as it was then, so the sign-off form no longer asks. Weighting a specialist's review in the score is later work, upstream in mondo-ai. |
 | **Reviewing**: the list's quick review offers only accept/reject and rationale | Open: #41. The record page has every option. |
 | **Reviewing**: a way to add evidence | Done (#44): "Add support" on the record page takes a PMID, shown as a "Reported in literature" box confirmed by the curator's ORCID. Papers only for now. |
 | **Search**: the "x" doesn't clear the search | Done: #13, [PR #21](https://github.com/monarch-initiative/mondo-evidence-browser/pull/21). |

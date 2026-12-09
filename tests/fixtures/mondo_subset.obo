@@ -866,3 +866,8 @@ property_value: skos:exactMatch NCIT:C84785
 property_value: skos:exactMatch Orphanet:79167
 property_value: skos:exactMatch SCTID:36444000
 property_value: skos:exactMatch UMLS:C0154246
+
+[Term]
+id: MONDO:0000000
+name: obsolete test disease
+is_obsolete: true

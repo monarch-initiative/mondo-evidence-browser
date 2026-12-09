@@ -54,6 +54,8 @@
 #   browser_lookup: pubmed        on a form field: look the typed id up as it is typed and
 #                                 show what it names (pubmed: the paper's title, kept in
 #                                 the field with browser_role publication_title)
+#   browser_lookup: mondo_terms   on a multivalued form field: pick Mondo terms by name or
+#                                 id, from the Mondo release the build checked against
 #   browser_quick: "<v> <v>"      on a sign-off form field: these options get one-click
 #                                 buttons in the table (others are on the record page)
 #   browser_titles: "<Enum> <field>"  on a class-valued slot of the record: the record's
@@ -104,6 +106,9 @@
 #                                 (#44); <Class> is the recorded addition. With
 #                                 browser_support: "<title>", the kind of evidence each
 #                                 addition is shown as under Supported by
+#   browser_profile_form: <Class>  the class whose slots make a reviewer's profile form
+#                                 (#65); <Class> is the recorded profile. Each decision
+#                                 records the reviewer's profile as it was then
 #   browser_vote_form: <Enum>     the class whose slots make the form for agreeing or
 #                                 disagreeing with one part of one support (#45); <Enum>
 #                                 names the parts (aspects) a vote can be about
@@ -525,9 +530,6 @@ classes:
       guideline:
         title: Guideline or SOP followed
         description: Optional, e.g. the Mondo synonym curation guide (D-051).
-      perspective:
-        title: Perspective
-        description: Optional, e.g. clinical or research (D-051).
 
   Decision:
     is_a: SignOff
@@ -571,6 +573,11 @@ classes:
         inlined: true
         required: true
         description: The score and rule version on screen when signing (D-048).
+      perspective:
+        title: Perspective (typed)
+        description: >-
+          The perspective typed on the sign-off form before reviewer profiles (#65).
+          Newer decisions record the reviewer's profile with the curator instead.
       curator:
         title: Curator
         range: Curator
@@ -766,6 +773,70 @@ classes:
         range: datetime
         required: true
 
+  # A reviewer's profile (#65), linked to their ORCID. Self-declared. Each decision
+  # records the reviewer's profile as it was then, so the sign-off form does not ask for
+  # a perspective. The profile page's form is generated from this class; its
+  # description is the page's introduction.
+  ReviewerProfile:
+    title: Your reviewer profile
+    description: >-
+      Say who you are as a reviewer: the viewpoint you review from and the diseases you
+      specialise in. Each review you give is recorded with your profile as it is then,
+      so you do not have to say it every time.
+    annotations:
+      browser_profile_form: ReviewerProfileRecord
+    attributes:
+      perspective:
+        title: Perspective
+        description: The viewpoint you review from.
+        range: ReviewerPerspective
+        required: true
+        annotations:
+          browser_widget: radio
+      specialties:
+        title: Specialties
+        description: >-
+          The diseases or areas you specialise in, as Mondo terms (e.g. cancer). Type a
+          name or a Mondo ID and pick from the list.
+        range: uriorcurie
+        multivalued: true
+        pattern: "^MONDO:[0-9]{7}$"
+        annotations:
+          browser_lookup: mondo_terms
+
+  ReviewerProfileRecord:
+    is_a: ReviewerProfile
+    description: >-
+      A recorded profile. Kept in the decision store, append-only: a new profile replaces
+      the reviewer's earlier one, which stays on record.
+    attributes:
+      decision_id:
+        identifier: true
+        title: Profile
+      format:
+        title: Profile format
+        required: true
+      packet_id:
+        title: Kept under
+        required: true
+        description: >-
+          Where the decision store keeps the reviewer's profiles: profile:<their ORCID>,
+          beside the records' ids.
+      orcid:
+        title: ORCID
+        range: uriorcurie
+        required: true
+      name:
+        title: Name
+        description: From ORCID.
+      decided_at:
+        title: Updated at
+        range: datetime
+        required: true
+      replaces:
+        title: Replaces
+        description: The reviewer's earlier profile, which stays on record.
+
   DecisionStatement:
     description: The statement a decision is about.
     attributes:
@@ -812,6 +883,15 @@ classes:
       trust_as_of:
         title: Trust as of
         range: date
+      perspective:
+        title: Perspective
+        description: From the reviewer's profile when they decided (#65).
+        range: ReviewerPerspective
+      specialties:
+        title: Specialties
+        description: From the reviewer's profile when they decided (#65).
+        range: uriorcurie
+        multivalued: true
 
   EvidenceLineView:
     is_a: SieveEvidenceLine
@@ -1000,6 +1080,20 @@ enums:
         title: Disagree
         annotations:
           browser_support: disputes
+
+  ReviewerPerspective:
+    description: The viewpoint a reviewer reviews from (#65). A first list, for curators to refine.
+    permissible_values:
+      clinician:
+        title: Clinician
+      researcher:
+        title: Researcher
+      ontology_curator:
+        title: Ontology curator
+      patient_advocate:
+        title: Patient advocate
+      other:
+        title: Other
 
   SupportDirection:
     description: Which way support a curator adds points (#44).

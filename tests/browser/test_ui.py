@@ -1653,3 +1653,71 @@ def test_every_data_element_is_on_the_record_page(
         for item in line["has_evidence_items"]:
             if "predicate" in item:
                 expect(boxes.nth(i)).to_contain_text(item["predicate"]["code"])
+
+
+SANDBOX_REVIEWER = id_token(sub="0009-0001-1754-9409", given_name="Sandbox", family_name="Curator")
+
+
+def test_a_reviewer_keeps_a_profile_that_their_reviews_are_recorded_with(
+    page: Page, site: Site
+) -> None:
+    """#65: a profile linked to the reviewer's ORCID: their perspective from a list and
+    their specialties picked from Mondo by name or id. The sign-off form no longer asks
+    for a perspective; it says which profile the review is recorded with."""
+    page.add_init_script(f"sessionStorage.setItem('meb.id_token', {json.dumps(SANDBOX_REVIEWER)})")
+    page.goto(f"{site.url}/record.html?id={PACKET_Q}")
+    signoff = page.locator("#signoff")
+    expect(signoff.locator("form.signoff-form")).to_be_visible()
+    expect(signoff.locator("[data-field=perspective]")).to_have_count(0)
+    expect(signoff.locator(".profile-note")).to_contain_text("no reviewer profile")
+    page.locator("#who").get_by_role("link", name="Your profile").click()
+    expect(page).to_have_url(re.compile(r"/profile\.html$"))
+    expect(page.locator("h1")).to_have_text("Your reviewer profile")
+    form = page.locator("form.profile-form")
+    expect(form).to_be_visible()
+    form.get_by_label("Clinician", exact=True).check()
+    picker = form.locator("[data-field=specialties]")
+    search = picker.get_by_role("searchbox", name="Search Mondo terms")
+    # By name: the release's terms, from the index.
+    search.fill("arginase")
+    picker.get_by_role("button", name="arginase deficiency (MONDO:0008814)").click()
+    # By id.
+    search.fill("MONDO:0006861")
+    picker.get_by_role("button", name="myeloid sarcoma (MONDO:0006861)").click()
+    # Obsolete terms are not offered.
+    search.fill("obsolete")
+    expect(picker.locator(".term-suggestions")).to_contain_text("No Mondo term matches")
+    chosen = picker.locator(".picked li")
+    expect(chosen).to_have_count(2)
+    chosen.filter(has_text="myeloid sarcoma").get_by_role(
+        "button", name=re.compile("Remove")
+    ).click()
+    expect(chosen).to_have_count(1)
+    with page.expect_request("**/api/profile") as request:
+        form.get_by_role("button", name="Save profile").click()
+    sent = request.value.post_data_json
+    assert sent is not None
+    assert sent["values"] == {
+        "perspective": "clinician",
+        "specialties": ["MONDO:0008814"],
+    }
+    expect(form.locator(".form-message")).to_have_text("Profile saved.")
+
+    # Kept: the page shows it again, and the sign-off panel says it.
+    page.reload()
+    expect(form.get_by_label("Clinician", exact=True)).to_be_checked()
+    expect(picker.locator(".picked li")).to_have_count(1)
+    expect(picker.locator(".picked")).to_contain_text("arginase deficiency")
+    page.goto(f"{site.url}/record.html?id={PACKET_Q}")
+    note = page.locator("#signoff .profile-note")
+    expect(note).to_contain_text("Clinician")
+    expect(note).to_contain_text("arginase deficiency")
+    expect(note.get_by_role("link", name="Edit your profile")).to_have_attribute(
+        "href", "profile.html"
+    )
+
+
+def test_visitors_are_asked_to_log_in_for_a_profile(page: Page, site: Site) -> None:
+    page.goto(f"{site.url}/profile.html")
+    expect(page.locator("#profile")).to_contain_text("Log in with ORCID")
+    expect(page.locator("form.profile-form")).to_have_count(0)

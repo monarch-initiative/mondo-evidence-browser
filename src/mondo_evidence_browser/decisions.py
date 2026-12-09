@@ -20,6 +20,10 @@ Curators can add support too (#44): a paper (PMID) they confirm, for or against 
 statement (``records.ADDITION_FORMAT``), and withdraw it later with a withdrawal of
 its own (``records.WITHDRAWAL_FORMAT``). Neither is a sign-off, and the score stays
 mondo-ai's.
+
+Reviewers keep a profile too (#65): who they are as a reviewer, linked to their ORCID
+(``records.PROFILE_FORMAT``), in the same store under ``records.profile_key``. Every
+decision records the reviewer's profile as it was then, with the curator.
 """
 
 from __future__ import annotations
@@ -38,9 +42,11 @@ from typing import Any, Protocol
 from mondo_evidence_browser.lookup import evidence_items
 from mondo_evidence_browser.records import (
     ADDITION_FORMAT,
+    PROFILE_FORMAT,
     VOTE_FORMAT,
     WITHDRAWAL_FORMAT,
     current_additions,
+    profile_key,
     review_status,
     sign_offs,
 )
@@ -150,6 +156,19 @@ def check_form(form: Mapping[str, Any], values: Mapping[str, Any]) -> str | None
     True
     >>> check_form(paper, {"publication": "12345"})
     "publication must match ^PMID:[1-9][0-9]*$ (got '12345')"
+
+    A multivalued field takes a list, each item checked as a single value would be:
+
+    >>> terms = {"fields": [{"name": "specialties", "required": False, "kind": "string",
+    ...     "options": None, "pattern": "^MONDO:[0-9]{7}$", "multivalued": True}]}
+    >>> check_form(terms, {"specialties": ["MONDO:0008814"]}) is None
+    True
+    >>> check_form(terms, {"specialties": []}) is None
+    True
+    >>> check_form(terms, {"specialties": "MONDO:0008814"})
+    'specialties must be a list of text'
+    >>> check_form(terms, {"specialties": ["cancer"]})
+    "specialties must match ^MONDO:[0-9]{7}$ (got 'cancer')"
     """
     fields = {f["name"]: f for f in form["fields"]}
     unknown = sorted(set(values) - set(fields))
@@ -157,19 +176,26 @@ def check_form(form: Mapping[str, Any], values: Mapping[str, Any]) -> str | None
         return f"unknown field(s): {', '.join(unknown)}"
     for name, field in fields.items():
         value = values.get(name)
-        if value in (None, ""):
+        if value in (None, "", []):
             if field["required"]:
                 return f"{name} is required"
             continue
-        if not isinstance(value, str):
+        if field.get("multivalued"):
+            if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+                return f"{name} must be a list of text"
+            items = value
+        elif not isinstance(value, str):
             return f"{name} must be text"
-        if field["kind"] == "enum":
-            allowed = [o["value"] for o in field["options"]]
-            if value not in allowed:
-                return f"{name} must be one of: {', '.join(allowed)} (got {value!r})"
-        pattern = field.get("pattern")
-        if pattern and not re.search(pattern, value.strip()):
-            return f"{name} must match {pattern} (got {value!r})"
+        else:
+            items = [value]
+        for item in items:
+            if field["kind"] == "enum":
+                allowed = [o["value"] for o in field["options"]]
+                if item not in allowed:
+                    return f"{name} must be one of: {', '.join(allowed)} (got {item!r})"
+            pattern = field.get("pattern")
+            if pattern and not re.search(pattern, item.strip()):
+                return f"{name} must match {pattern} (got {item!r})"
     return None
 
 
@@ -269,17 +295,83 @@ def _as_seen(
     return record
 
 
-def _curator(registry: Registry, orcid: str, name: str | None, now: datetime) -> dict[str, Any]:
-    """Who decided, with role and trust as of deciding (D-049, D-051)."""
+def _curator(
+    registry: Registry, log: DecisionStore, orcid: str, name: str | None, now: datetime
+) -> dict[str, Any]:
+    """Who decided, with role and trust as of deciding (D-049, D-051), and their
+    perspective and specialties from their profile as it was then (#65)."""
     agent = registry.agent(orcid)
+    profile = current_profile(log, orcid) or {}
     curator = {
         "orcid": orcid,
         "name": name or (agent.name if agent else None),
         "role": agent.role if agent else UNREGISTERED,
         "trust": registry.agent_trust(orcid, now.date()),
         "trust_as_of": now.date().isoformat(),
+        "perspective": profile.get("perspective"),
+        "specialties": profile.get("specialties"),
     }
     return {k: v for k, v in curator.items() if v is not None}
+
+
+def current_profile(log: DecisionStore, orcid: str) -> dict[str, Any] | None:
+    """A reviewer's current profile (#65): their latest, or None if they have none."""
+    profiles = [
+        d
+        for d in log.for_record(profile_key(orcid), fresh=True)
+        if d.get("format") == PROFILE_FORMAT
+    ]
+    return profiles[-1] if profiles else None
+
+
+def save_profile(
+    log: DecisionStore,
+    registry: Registry,
+    form: Mapping[str, Any],
+    *,
+    values: Mapping[str, Any],
+    orcid: str,
+    name: str | None,
+    now: datetime,
+    open_sign_off: bool = False,
+) -> dict[str, Any] | Refusal:
+    """Record a reviewer's profile (#65), or say why it cannot be recorded.
+
+    ``values`` are the profile form's (the view spec's ``profile``). Profiles are
+    self-declared; anyone who may sign off may keep one. A new profile replaces the
+    reviewer's earlier one, which stays on record, and decisions already given keep the
+    profile they were given with.
+    """
+    refused = _not_a_curator(registry, orcid, open_sign_off, "keep a reviewer profile")
+    if refused:
+        return refused
+    problem = check_form(form, values)
+    if problem:
+        return Refusal(422, problem)
+    cleaned: dict[str, Any] = {}
+    for key, value in values.items():
+        if isinstance(value, list):
+            items = list(dict.fromkeys(v.strip() for v in value if v.strip()))
+            if items:
+                cleaned[key] = items
+        elif isinstance(value, str) and value.strip():
+            cleaned[key] = value.strip()
+    agent = registry.agent(orcid)
+    profile: dict[str, Any] = {
+        "format": PROFILE_FORMAT,
+        "decision_id": f"profile_{secrets.token_hex(8)}",
+        "packet_id": profile_key(orcid),
+        "orcid": orcid,
+        "name": name or (agent.name if agent else None),
+        **cleaned,
+        "decided_at": now.isoformat(),
+    }
+    earlier = current_profile(log, orcid)
+    if earlier:
+        profile["replaces"] = earlier["decision_id"]
+    profile = {k: v for k, v in profile.items() if v is not None}
+    log.append(profile)
+    return profile
 
 
 def _score(record: Mapping[str, Any]) -> dict[str, Any]:
@@ -359,7 +451,7 @@ def sign_off(
         },
         "score": _score(record),
         **{k: v.strip() for k, v in values.items() if isinstance(v, str) and v.strip()},
-        "curator": _curator(registry, orcid, name, now),
+        "curator": _curator(registry, log, orcid, name, now),
         "decided_at": now.isoformat(),
     }
     if earlier:  # one review per person per record (#16): this one replaces theirs
@@ -438,7 +530,7 @@ def vote(
         "item_id": item,
         "aspect": aspect,
         **{k: v.strip() for k, v in values.items() if isinstance(v, str) and v.strip()},
-        "curator": _curator(registry, orcid, name, now),
+        "curator": _curator(registry, log, orcid, name, now),
         "decided_at": now.isoformat(),
     }
     if earlier:  # one vote per person per part of a support
@@ -502,7 +594,7 @@ def add_support(
         "packet_version": record["record_version"],
         "score": _score(record),
         **cleaned,
-        "curator": _curator(registry, orcid, name, now),
+        "curator": _curator(registry, log, orcid, name, now),
         "decided_at": now.isoformat(),
     }
     log.append(addition)
@@ -549,7 +641,7 @@ def withdraw_support(
         "decision_id": f"withdrawal_{secrets.token_hex(8)}",
         "packet_id": record_id,
         "withdraws": support,
-        "curator": _curator(registry, orcid, name, now),
+        "curator": _curator(registry, log, orcid, name, now),
         "decided_at": now.isoformat(),
     }
     log.append(withdrawal)

@@ -30,7 +30,11 @@ ADDITION_FORMAT = "mondo-evidence-browser/added-support/v1"
 WITHDRAWAL_FORMAT = "mondo-evidence-browser/support-withdrawal/v1"
 """The format of a curator's withdrawal of support they added (#44)."""
 
-NOT_SIGN_OFFS = {VOTE_FORMAT, ADDITION_FORMAT, WITHDRAWAL_FORMAT}
+PROFILE_FORMAT = "mondo-evidence-browser/reviewer-profile/v1"
+"""The format of a reviewer's profile (#65), kept in the decision store under
+:func:`profile_key`, not under any record."""
+
+NOT_SIGN_OFFS = {VOTE_FORMAT, ADDITION_FORMAT, WITHDRAWAL_FORMAT, PROFILE_FORMAT}
 """Formats kept in the decision store that are not sign-offs of the statement."""
 
 
@@ -41,6 +45,16 @@ def is_vote(decision: Mapping[str, Any]) -> bool:
     (True, False)
     """
     return decision.get("format") == VOTE_FORMAT
+
+
+def profile_key(orcid: str) -> str:
+    """Where a reviewer's profiles are kept in the decision store (#65): a key of their
+    own, beside the records' ids, so the store needs nothing new.
+
+    >>> profile_key("ORCID:0000-0002-1825-0097")
+    'profile:ORCID:0000-0002-1825-0097'
+    """
+    return f"profile:{orcid}"
 
 
 def sign_offs(decisions: Iterable[Mapping[str, Any]]) -> list[Mapping[str, Any]]:
