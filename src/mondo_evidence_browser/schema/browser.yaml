@@ -656,6 +656,7 @@ classes:
         description: The same curator's earlier vote on this part, which stays on record.
 
   AddedSupport:
+    title: Add a paper (PubMed ID) that supports or disputes this statement
     description: >-
       Support a curator adds to a record (#44): a paper (PMID) they confirm, for or
       against the statement. The "Add support" form is generated from this class.
@@ -665,8 +666,10 @@ classes:
       browser_support: Reported in literature
     attributes:
       publication:
-        title: Paper
-        description: Its PubMed id, e.g. PMID:12345.
+        title: PubMed ID
+        description: >-
+          The paper's PubMed number, e.g. 12345. Its title shows as you type, so you
+          can check it is the right paper.
         range: uriorcurie
         required: true
         pattern: "^PMID:[1-9][0-9]*$"
@@ -680,7 +683,7 @@ classes:
           browser_widget: hidden  # filled in by the lookup
           browser_role: publication_title
       direction:
-        title: Which way it points
+        title: Does the paper support or dispute this statement?
         range: SupportDirection
         required: true
         annotations:
@@ -1002,11 +1005,13 @@ enums:
         title: Supports
         description: The paper supports the statement.
         annotations:
+          browser_meaning: "The paper is evidence that {subject_label} ({statement.subject}) {statement.predicate.label} “{object_label}”"
           browser_support: supports
       disputes:
         title: Disputes
         description: The paper disputes the statement.
         annotations:
+          browser_meaning: "The paper is evidence against the claim that {subject_label} ({statement.subject}) {statement.predicate.label} “{object_label}”"
           browser_support: disputes
 
   SupportAspect:

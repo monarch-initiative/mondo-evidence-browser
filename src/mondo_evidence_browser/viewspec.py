@@ -583,8 +583,9 @@ def _vote_spec(
 def _addition_spec(
     sv: SchemaView, builder: _Builder, form_class: str, columns: list[dict[str, Any]]
 ) -> dict[str, Any]:
-    """The "Add support" form (#44): its fields, the class an addition is recorded as,
-    and the kind of evidence an addition is shown as (browser_support)."""
+    """The "Add support" form (#44): its title (the class title), its fields, the class an
+    addition is recorded as, and the kind of evidence an addition is shown as
+    (browser_support)."""
     ann = _annotations(sv.get_class(form_class), CLASS_ANNOTATIONS)
     record_class = str(ann["browser_addition_form"])
     if record_class not in sv.all_classes():
@@ -594,6 +595,7 @@ def _addition_spec(
     return {
         "class": form_class,
         "record_class": record_class,
+        "title": sv.get_class(form_class).title,
         "support_title": ann.get("browser_support"),
         "fields": _form_fields(sv, builder, form_class, columns),
     }

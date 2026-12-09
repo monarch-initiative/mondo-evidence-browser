@@ -371,6 +371,8 @@ dl.summary { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(
 dl.summary .stat { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 10px 14px; min-width: 0; }
 dl.summary dt { font-size: 0.78rem; font-weight: 600; color: var(--muted); margin-bottom: 2px; }
 dl.summary dd { margin: 0; font-size: 0.98rem; overflow-wrap: anywhere; }
+/* A long badge (e.g. "Signed off on an older version") wraps inside its tile. */
+dl.summary dd .badge { white-space: normal; max-width: 100%; align-items: baseline; border-radius: 12px; }
 dl.summary.compact { grid-template-columns: repeat(auto-fill, minmax(min(100%, 160px), 1fr)); gap: 8px; margin: 10px 0 0; }
 dl.summary.compact .stat { background: var(--panel-2); border: 0; padding: 8px 12px; }
 dl.summary.compact .stat:has(dd p), dl.summary.compact .stat:has(blockquote) { grid-column: 1 / -1; }
@@ -444,7 +446,7 @@ figure.gauge.neg .gauge-value { color: var(--neg); }
 }
 .gauge-ends { display: flex; justify-content: space-between; font-size: 0.75rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 
-/* Where the evidence comes from: the Mondo term, then a branch per independent source. */
+/* Where the evidence comes from: the statement, then a branch per independent source. */
 figure.evidence-map {
   margin: 0 0 18px; padding: 16px; border-radius: var(--radius); background: var(--panel-2); border: 1px solid var(--line);
   display: grid; grid-template-columns: minmax(150px, 240px) minmax(0, 1fr); gap: 12px 0; align-items: center;

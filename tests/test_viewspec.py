@@ -484,6 +484,8 @@ def test_curators_can_add_a_paper_as_support(spec: dict[str, Any]) -> None:
     assert addition["class"] == "AddedSupport"
     assert addition["record_class"] == "AddedSupportDecision"
     assert addition["support_title"] == "Reported in literature"
+    # What the form is called on the page: the class title, in curators' words.
+    assert addition["title"] == "Add a paper (PubMed ID) that supports or disputes this statement"
     fields = {f["name"]: f for f in addition["fields"]}
     assert list(fields) == ["publication", "publication_title", "direction", "note"]
     paper = fields["publication"]

@@ -427,7 +427,19 @@ def test_a_link_to_an_earlier_record_id_opens_the_record_now(
     expect(page.locator("h1")).to_contain_text("“hyperargininemia”")
     history = page.locator("#history li.decision")
     expect(history).to_have_count(1)  # the sign-off given on the old id
-    expect(page.locator('dd[data-column="review_status"]')).to_contain_text("older version")
+    status = page.locator('dd[data-column="review_status"]')
+    expect(status).to_contain_text("older version")
+    # The long label wraps inside its tile rather than running out of it, at any width.
+    for width in (1280, 1000, 760, 375):
+        page.set_viewport_size({"width": width, "height": 900})
+        overrun = status.evaluate(
+            """dd => {
+              const tile = dd.closest('.stat').getBoundingClientRect();
+              const badge = dd.querySelector('.badge').getBoundingClientRect();
+              return badge.right - tile.right;
+            }"""
+        )
+        assert overrun <= 0, f"review status runs {overrun}px out of its tile at {width}px"
 
 
 def test_unknown_record(page: Page, site: Site) -> None:
@@ -955,8 +967,25 @@ def test_a_curator_adds_a_paper_as_support_and_withdraws_it(page: Page, site: Si
     expect(page.locator("#history h2")).to_be_visible()
     reviews = page.locator("#history li.decision").count()
     form = page.locator("#record form.add-support")
+    # It says plainly what is added (a paper, by its PubMed ID) and that it is for or
+    # against this statement, and spells out the statement for each way it can point.
+    expect(form.locator("summary")).to_have_text(
+        "Add a paper (PubMed ID) that supports or disputes this statement"
+    )
     form.locator("summary").click()
-    paper = form.get_by_role("textbox", name=re.compile(r"^Paper"))
+    expect(form.locator("[data-field=publication] .hint")).to_contain_text("e.g. 12345")
+    direction = form.locator("fieldset[data-field=direction]")
+    expect(direction.locator("legend")).to_have_text(
+        re.compile(r"^Does the paper support or dispute this statement\?")
+    )
+    expect(direction.locator(".option-meanings li")).to_have_count(2)
+    expect(direction.locator(".option-meanings li").first).to_contain_text(
+        "The paper is evidence that"
+    )
+    expect(direction.locator(".option-meanings li").first).to_contain_text(
+        page.locator("h1").inner_text().split(" is ")[0]  # the statement's own value
+    )
+    paper = form.get_by_role("textbox", name=re.compile(r"^PubMed ID"))
     paper.fill("999999999")
     expect(form.locator(".lookup-result")).to_have_text("No PubMed paper has this PMID.")
     paper.fill("12345")  # the prefix is optional
@@ -1452,8 +1481,10 @@ def test_the_evidence_starts_with_a_map_of_its_sources(page: Page, site: Site) -
     assert evidence.evaluate(
         "s => s.querySelector('h2').nextElementSibling.matches('figure.evidence-map')"
     )
+    # What the sources support is the statement (the synonym), not the Mondo term.
     hub = graph.locator(".map-hub")
-    expect(hub).to_contain_text("arginase deficiency")
+    expect(hub.locator(".map-origin")).to_have_text("Statement")
+    expect(hub.locator(".map-label")).to_have_text(page.locator("h1").inner_text())
     expect(hub).to_contain_text("MONDO:0008814")
     expect(graph.locator(".map-branch")).to_have_count(2)
     expect(graph.locator(".map-branch.dir-pos")).to_have_count(2)

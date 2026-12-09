@@ -141,10 +141,11 @@ export function resolveClass(spec, declared, obj) {
   return spec.overlays?.[name] ?? name;
 }
 
-// The record-level values renderers need (the record's Mondo term), from the spec's roles.
+// The record-level values renderers need (the record's Mondo term), from the spec's roles,
+// and its statement as a sentence (fresh nodes on each call: its ids are links).
 export function recordContext(spec, record) {
   const at = (role) => byRole(spec, record, role);
-  return { term: at("term"), termLabel: at("term_label") };
+  return { term: at("term"), termLabel: at("term_label"), statement: () => recordHeading(spec, record) };
 }
 
 function slotWithRole(cls, role) {
