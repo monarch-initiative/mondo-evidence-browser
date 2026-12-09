@@ -571,6 +571,49 @@ def test_reads_stay_lazy_on_a_large_index(page: Page, big_site: Site) -> None:
     assert read < size * 0.2, f"read {read} of {size} bytes"
 
 
+def test_the_list_asks_for_its_data_while_its_scripts_load(page: Page, site: Site) -> None:
+    """The spec, config and first page are requested from the page's head, once each, not
+    after every script has loaded."""
+    events: list[tuple[str, str]] = []
+    page.on("request", lambda r: events.append(("asked", r.url.rsplit("/", 1)[-1])))
+    page.on("requestfinished", lambda r: events.append(("got", r.url.rsplit("/", 1)[-1])))
+    _open_list(page, site)
+    asked = [name for kind, name in events if kind == "asked"]
+    for name in ["view-spec.json", "config.json", "first-page.json"]:
+        assert asked.count(name) == 1, (name, asked)
+        assert events.index(("asked", name)) < events.index(("got", "list.js")), events
+
+
+def test_one_filter_reads_its_index_not_the_search_index(page: Page, big_site: Site) -> None:
+    """A single filter in the default order pages through its (tab, column) index: a few
+    pages, where the search index's doclists cost a page per HTTP request."""
+    _open_list(page, big_site, "?tab=C003")
+    page.wait_for_function("() => !!window.__meb")
+    before = page.evaluate("async () => await window.__meb.bytesRead()")
+    membership = page.locator("select[data-filter=mondo_membership]")
+    membership.select_option("CANDIDATE")
+    expect(page).to_have_url(re.compile(r"CANDIDATE"))
+    expect(page.locator("body")).to_have_attribute("data-loading", "false")
+    read = page.evaluate("async () => await window.__meb.bytesRead()") - before
+    assert read <= 12 * 4096, f"read {read} bytes for one filter"
+    # The same rows, in the same order, as the database gives them.
+    db = sqlite3.connect(big_site.root / "evidence.db")
+    expected = [
+        key
+        for (key,) in db.execute(
+            "SELECT key FROM records WHERE tab = 'C003' AND mondo_membership = 'CANDIDATE' "
+            "ORDER BY rowid LIMIT 100"
+        )
+    ]
+    shown = page.locator("table.records tbody tr[data-key]")
+    expect(shown).to_have_count(50)
+    assert shown.evaluate_all("rows => rows.map((r) => r.dataset.key)") == expected[:50]
+    page.get_by_role("button", name="Next →").click()
+    expect(page).to_have_url(re.compile(r"page=2"))
+    expect(page.locator("body")).to_have_attribute("data-loading", "false")
+    assert shown.evaluate_all("rows => rows.map((r) => r.dataset.key)") == expected[50:]
+
+
 def test_rows_expand_to_preview_the_record(page: Page, site: Site) -> None:
     _open_list(page, site)
     row = page.locator(f"tr[data-key='{PACKET}']")
