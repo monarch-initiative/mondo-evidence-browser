@@ -88,7 +88,7 @@ function layout(spec, record, covered, ctx) {
       el(
         "section",
         { class: `panel section-${s.section.toLowerCase().replace(/[^a-z0-9]+/g, "-")} ${s.role === "evidence" ? "evidence" : ""}`.trim(), "data-slot": s.name },
-        el("h2", {}, s.section),
+        el("h2", {}, sectionHeading(s, ctx)),
         s.role === "evidence" && !isEmpty(components) ? evidenceMap(spec, components, ctx) : null,
         renderValue(spec, s, value, 0, ctx),
       ),
@@ -516,3 +516,10 @@ async function main() {
 }
 
 main();
+
+// A panel's heading: its section_title (browser_section_title) with {statement} as the
+// record's sentence, so it says what the panel is about; else its section title.
+function sectionHeading(slot, ctx) {
+  if (!slot.section_title) return slot.section;
+  return slot.section_title.split("{statement}").flatMap((part, i) => (i ? [...(ctx?.statement?.() ?? []), part] : [part]));
+}

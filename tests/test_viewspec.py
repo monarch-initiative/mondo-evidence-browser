@@ -246,6 +246,7 @@ def test_the_record_page_is_laid_out_from_the_schema(spec: dict[str, Any]) -> No
     root = {s["name"]: s for s in spec["classes"][spec["root"]]["slots"]}
     statement = {s["name"]: s for s in spec["classes"]["BrowserStatement"]["slots"]}
     assert statement["has_evidence_lines"]["section"] == "Supported by"  # #6
+    assert statement["has_evidence_lines"]["section_title"] == "{statement} is supported by"
     assert root["reference_snapshot"]["collapsed"] == "Sources, releases and rules"
     assert root["inclusion_score"]["collapsed"] == "How the score was computed"
     assert root["record_version"]["collapsed"] == "Record details"
