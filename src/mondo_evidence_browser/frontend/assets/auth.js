@@ -3,7 +3,8 @@
 // the tab's session and sends it as a bearer token to the sign-off service, which
 // verifies the signature; nothing here is trusted by the service.
 
-import { siteUrl } from "./db.js";
+import { loadSite, siteUrl } from "./db.js";
+import { getProfile } from "./service.js";
 
 const TOKEN = "meb.id_token";
 const PENDING = "meb.login";
@@ -71,6 +72,23 @@ export function completeLogin() {
   }
   sessionStorage.setItem(TOKEN, token);
   return { back: pending.back };
+}
+
+// Where a new login goes (#65): someone without a reviewer profile makes one first, then
+// goes back; everyone else goes straight back. A site that cannot say (no profiles, no
+// service, or the service cannot be reached) goes straight back too.
+export async function afterLogin(back) {
+  const { spec, config } = await loadSite();
+  const user = currentUser();
+  if (!spec.profile || !config.service || !user) return back;
+  const found = await getProfile(config, user.orcid);
+  if (found.ok && found.body.profile === null) return `profile.html?back=${encodeURIComponent(back)}`;
+  return back;
+}
+
+// A page to go back to: only a path on this site.
+export function safeBack(value) {
+  return value && value.startsWith("/") && !value.startsWith("//") ? value : null;
 }
 
 // The header's login area.

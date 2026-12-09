@@ -7,10 +7,11 @@
   <link rel="icon" href="assets/mondo-logo.svg" type="image/svg+xml">
   <link rel="stylesheet" href="assets/app.css">
   <script type="module">
-    import { completeLogin } from "./assets/auth.js";
+    import { afterLogin, completeLogin } from "./assets/auth.js";
     const result = completeLogin();
     if (result.back) {
-      location.replace(result.back);
+      // Reading the site and the profile is a network call: if it fails, just go back.
+      location.replace(await afterLogin(result.back).catch(() => result.back));
     } else {
       document.getElementById("status").textContent = result.error;
       document.getElementById("status").classList.add("error");

@@ -473,7 +473,35 @@ def test_login_goes_to_orcid_with_an_openid_request(page: Page, site: Site) -> N
     assert query["state"][0] and query["nonce"][0]
 
 
+def test_a_first_login_asks_for_a_profile_then_returns(page: Page, carried_site: Site) -> None:
+    """#65: someone who logs in without a reviewer profile is taken to make one first,
+    then back to where they were; they can skip it."""
+    site = carried_site
+    back = f"/record.html?id={PACKET_Q}"
+    page.goto(f"{site.url}/index.html")
+    pending = {"state": "s1", "nonce": "n1", "back": back}
+    page.evaluate("p => sessionStorage.setItem('meb.login', JSON.stringify(p))", pending)
+    page.goto(f"{site.url}/auth.html#id_token={id_token(nonce='n1')}&state=s1")
+    expect(page).to_have_url(f"{site.url}/profile.html?back={quote(back, safe='')}")
+    expect(page.locator("#profile .welcome")).to_contain_text("Before you review")
+    expect(
+        page.locator("#profile .welcome").get_by_role("link", name="Skip for now")
+    ).to_have_attribute("href", back)
+    form = page.locator("form.profile-form")
+    form.get_by_label("Researcher", exact=True).check()
+    form.get_by_role("button", name="Save profile").click()
+    expect(page).to_have_url(f"{site.url}{back}")
+    expect(page.locator("#signoff .profile-note")).to_contain_text("Researcher")
+
+
 def test_login_callback_keeps_the_token_and_returns(page: Page, site: Site) -> None:
+    # Someone who has a profile goes straight back.
+    saved = page.request.post(
+        f"{site.url}/api/profile",
+        data={"values": {"perspective": "clinician"}},
+        headers={"Authorization": f"Bearer {id_token()}"},
+    )
+    assert saved.status == 201, saved.text()
     page.goto(f"{site.url}/index.html")
     pending = {"state": "s1", "nonce": "n1", "back": f"/record.html?id={PACKET}"}
     page.evaluate("p => sessionStorage.setItem('meb.login', JSON.stringify(p))", pending)
