@@ -202,7 +202,7 @@ function plural(n, one, many) {
   return n === 1 ? one : many;
 }
 
-// Where the evidence comes from: the record's Mondo term, a branch per independent
+// Where the evidence comes from: the record's statement, a branch per independent
 // source (supports or disputes), and sources that derive from each other boxed together
 // as one. Each source links to its evidence line on the page (#line-<line id>).
 export function evidenceMap(spec, components, ctx) {
@@ -247,13 +247,22 @@ export function evidenceMap(spec, components, ctx) {
   return el(
     "figure",
     { class: "evidence-map" },
-    el(
-      "div",
-      { class: "map-hub" },
-      el("span", { class: "map-origin" }, "Mondo"),
-      el("span", { class: "map-label" }, ctx?.termLabel || "—"),
-      isEmpty(ctx?.term) ? null : el("span", { class: "map-id" }, renderScalar(spec, "curie", ctx.term, { format: "curie" })),
-    ),
+    // What the sources support: the statement (e.g. the synonym), not the Mondo term
+    // alone; the term when there is no statement to show.
+    ctx?.statement
+      ? el(
+          "div",
+          { class: "map-hub" },
+          el("span", { class: "map-origin" }, "Statement"),
+          el("span", { class: "map-label" }, ctx.statement()),
+        )
+      : el(
+          "div",
+          { class: "map-hub" },
+          el("span", { class: "map-origin" }, "Mondo"),
+          el("span", { class: "map-label" }, ctx?.termLabel || "—"),
+          isEmpty(ctx?.term) ? null : el("span", { class: "map-id" }, renderScalar(spec, "curie", ctx.term, { format: "curie" })),
+        ),
     el(
       "ul",
       { class: "map-branches" },

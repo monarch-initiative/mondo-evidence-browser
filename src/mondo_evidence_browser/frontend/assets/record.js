@@ -277,7 +277,7 @@ function addSupportForm(spec, config, record, user, onAdded) {
     el(
       "details",
       {},
-      el("summary", {}, `Add support: ${form.support_title ? form.support_title.toLowerCase() : "evidence"}`),
+      el("summary", {}, form.title || `Add support: ${form.support_title ? form.support_title.toLowerCase() : "evidence"}`),
       fields,
       el("p", { class: "muted" }, `Added as ${user.name || user.orcid}. Not counted in the score; you can withdraw it later.`),
       el("button", { class: "button", type: "submit" }, "Add support"),
