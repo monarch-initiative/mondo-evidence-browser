@@ -341,7 +341,12 @@ def build(cfg: BuildConfig) -> BuildReport:
         for term, scope, text in mondo.unbacked_synonyms(backed):
             yield term, SCOPE_PREDICATES[scope], text
 
-    report.records = build_index(building, records(), spec, provenance, unbacked)
+    current = (
+        (t.id, t.name)
+        for t in mondo.terms.values()
+        if t.id.startswith("MONDO:") and t.name and not t.obsolete
+    )
+    report.records = build_index(building, records(), spec, provenance, unbacked, current)
     if report.records == 0:
         building.unlink()
         if report.skipped:

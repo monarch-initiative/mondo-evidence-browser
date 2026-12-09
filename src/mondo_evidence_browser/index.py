@@ -23,6 +23,9 @@
   as ``(term, predicate, text)``, clustered on the term, for its term page. Not rows of
   ``records``: they are not evidence records, and would change the tabs, counts,
   filters and search.
+- ``mondo_terms`` and its full-text search ``mondo_terms_search``: every current term of
+  the Mondo release and its label (#65), for picking a reviewer's specialties by name
+  or id. Not records either.
 - ``aliases``: ids records had in an older packet format (``browser_role:
   previous_ids``) and the record that has their statement now, so old links resolve.
 - ``meta``: counts per tab, per filter value and per combination of filter values,
@@ -125,6 +128,12 @@ ALIAS_TABLE = "aliases"
 
 MONDO_SYNONYMS = "mondo_synonyms"
 """Each Mondo term's synonyms that no evidence record backs (#23)."""
+
+MONDO_TERMS = "mondo_terms"
+"""Every current term of the Mondo release, with its label (#65)."""
+
+MONDO_TERMS_SEARCH = "mondo_terms_search"
+"""Full-text search over :data:`MONDO_TERMS`' labels, for picking a term by name."""
 
 TERM_TABLE = "term_rows"
 """A term page's rows: clustered on the record's Mondo term, tab and default order, so
@@ -269,11 +278,14 @@ def build_index(
     spec: Mapping[str, Any],
     provenance: Mapping[str, Any],
     unbacked_synonyms: Callable[[], Iterable[tuple[str, str, str]]] | None = None,
+    mondo_terms: Iterable[tuple[str, str]] | None = None,
 ) -> int:
     """Write a fresh index for ``records`` at ``path``; returns the record count.
 
     ``unbacked_synonyms``, called once every record is in, gives each Mondo term's
     synonyms no record backs as ``(term, predicate, text)`` (#23), for the term page.
+    ``mondo_terms`` are the release's current terms as ``(id, label)`` (#65), for
+    picking a reviewer's specialties by name or id.
     The file is built next to ``path`` and moved into place when complete.
     """
     layout = _Layout(spec)
@@ -358,6 +370,21 @@ def build_index(
             f"INSERT OR IGNORE INTO {_q(MONDO_SYNONYMS)} VALUES (?, ?, ?)",
             sorted(unbacked_synonyms()),
         )
+    if mondo_terms is not None:
+        conn.execute(
+            f"CREATE TABLE {_q(MONDO_TERMS)} (rowid INTEGER PRIMARY KEY, "
+            "id TEXT NOT NULL UNIQUE, label TEXT NOT NULL)"
+        )
+        conn.executemany(
+            f"INSERT INTO {_q(MONDO_TERMS)} (id, label) VALUES (?, ?)", sorted(mondo_terms)
+        )
+        conn.execute(
+            f"CREATE VIRTUAL TABLE {_q(MONDO_TERMS_SEARCH)} USING fts5(label, "
+            f"content={_q(MONDO_TERMS)}, content_rowid='rowid')"
+        )
+        conn.execute(
+            f"INSERT INTO {_q(MONDO_TERMS_SEARCH)} ({_q(MONDO_TERMS_SEARCH)}) VALUES ('rebuild')"
+        )
     filter_values: dict[str, dict[str, Counter[str]]] = defaultdict(lambda: defaultdict(Counter))
     for (tab, values), n in combos.items():
         for c, value in zip(filters, values, strict=True):
@@ -387,6 +414,8 @@ def build_index(
         "term_column": layout.term_column,
         "term_table": TERM_TABLE if layout.term_column else None,
         "mondo_synonyms": MONDO_SYNONYMS if unbacked_synonyms is not None else None,
+        "mondo_terms": MONDO_TERMS if mondo_terms is not None else None,
+        "mondo_terms_search": MONDO_TERMS_SEARCH if mondo_terms is not None else None,
         "term_columns": layout.term_names if layout.term_column else None,
         "alias_table": ALIAS_TABLE if layout.previous_ids else None,
         "filter_combos": {

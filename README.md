@@ -270,7 +270,7 @@ wrong data.
 
 | When this changes… | …change only | What guards it |
 |---|---|---|
-| What is shown: columns (and their names on each tab), sort, filters, tabs, row preview, form, votes on supports, the "Add support" form, labels, explanations | [`schema/browser.yaml`](src/mondo_evidence_browser/schema/browser.yaml) annotations | Mistakes fail the build; the CI schema-swap test rebuilds with a modified schema |
+| What is shown: columns (and their names on each tab), sort, filters, tabs, row preview, form, votes on supports, the "Add support" form, the reviewer profile form and its perspectives, labels, explanations | [`schema/browser.yaml`](src/mondo_evidence_browser/schema/browser.yaml) annotations | Mistakes fail the build; the CI schema-swap test rebuilds with a modified schema |
 | The upstream evidence schema | `just vendor-schema`, then fix what the build names | A renamed or removed slot that `browser.yaml` refines fails the build |
 | The source packet format | one adapter in [`adapters.py`](src/mondo_evidence_browser/adapters.py) | Unrecognised packets are counted and reported |
 | Score numbers: strengths, priors, k, floor, source quality | upstream: mondo-ai's aggregation rules, frozen in each packet's `reference_snapshot` | The build recomputes every score from its packet and refuses one that does not match; sign-offs record the rule version, so older ones become "signed off on an older version" |
@@ -281,6 +281,7 @@ wrong data.
 | Record ids | upstream (mondo-ai) | Two statements with one id, or one packet twice, fail the build; sign-offs and links follow a statement to its new id |
 | Where the data is hosted | `--data-url` / `--data-dir` (or `MEB_DATA_URL`) | A browser test reads the data from another origin |
 | How the page looks up a typed id (a PMID's title) | a `browser_lookup` in [`lookups.js`](src/mondo_evidence_browser/frontend/assets/lookups.js), and its name in `LOOKUPS` in [`viewspec.py`](src/mondo_evidence_browser/viewspec.py) | A lookup the browser does not know fails the build |
+| How Mondo terms are picked (a reviewer's specialties) | `browser_lookup: mondo_terms` on a multivalued field; the terms come from the Mondo release the build checks against, in the index ([`index.py`](src/mondo_evidence_browser/index.py)), searched in [`forms.js`](src/mondo_evidence_browser/frontend/assets/forms.js) | `tests/test_build.py` and the profile browser test |
 | How the browser reads the data | [`db.js`](src/mondo_evidence_browser/frontend/assets/db.js) only | The browser smoke tests |
 | The index layout (columns, ranks, indexes) | [`index.py`](src/mondo_evidence_browser/index.py), derived from the spec | It writes its naming into the index metadata, which the front end reads |
 

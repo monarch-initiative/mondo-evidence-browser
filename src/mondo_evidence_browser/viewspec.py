@@ -61,6 +61,7 @@ CLASS_ANNOTATIONS = {
     "browser_vote_form",
     "browser_votes",
     "browser_addition_form",
+    "browser_profile_form",
 }
 ENUM_VALUE_ANNOTATIONS = {
     "browser_meaning",
@@ -72,7 +73,7 @@ ENUM_VALUE_ANNOTATIONS = {
 }
 
 # What a form field's browser_lookup can look its value up in (the page knows how).
-LOOKUPS = {"pubmed"}
+LOOKUPS = {"pubmed", "mondo_terms"}
 
 # The parts of a support box a vote's statement can name (browser_statement).
 QUESTION_PARTS = {
@@ -403,8 +404,9 @@ class _Builder:
 
 def _marked_classes(
     sv: SchemaView,
-) -> tuple[str, str | None, str | None, str | None, str | None, str | None]:
-    """The root, form, history, explained, vote form and addition form classes."""
+) -> tuple[str, str | None, str | None, str | None, str | None, str | None, str | None]:
+    """The root, form, history, explained, vote form, addition form and profile form
+    classes."""
     marked: dict[str, list[str]] = {
         "browser_root": [],
         "browser_form": [],
@@ -412,6 +414,7 @@ def _marked_classes(
         "browser_explain": [],
         "browser_vote_form": [],
         "browser_addition_form": [],
+        "browser_profile_form": [],
     }
     for name in sv.all_classes():
         ann = _annotations(sv.get_class(name), CLASS_ANNOTATIONS)
@@ -427,12 +430,15 @@ def _marked_classes(
         "browser_explain",
         "browser_vote_form",
         "browser_addition_form",
+        "browser_profile_form",
     )
     for key in singles:
         if len(marked[key]) > 1:
             raise SpecError(f"at most one class may have {key}, found {marked[key]}")
-    form, history, explain, vote, addition = (marked[k][0] if marked[k] else None for k in singles)
-    return roots[0], form, history, explain, vote, addition
+    form, history, explain, vote, addition, profile = (
+        marked[k][0] if marked[k] else None for k in singles
+    )
+    return roots[0], form, history, explain, vote, addition, profile
 
 
 def _history_title(sv: SchemaView, history_class: str | None) -> str | None:
@@ -603,6 +609,25 @@ def _addition_spec(
     }
 
 
+def _profile_spec(
+    sv: SchemaView, builder: _Builder, form_class: str, columns: list[dict[str, Any]]
+) -> dict[str, Any]:
+    """A reviewer's profile form (#65): its title (the class title), its fields, and the
+    class a profile is recorded as."""
+    ann = _annotations(sv.get_class(form_class), CLASS_ANNOTATIONS)
+    record_class = str(ann["browser_profile_form"])
+    if record_class not in sv.all_classes():
+        raise SpecError(
+            f"browser_profile_form of {form_class} must name a class, not {record_class!r}"
+        )
+    return {
+        "class": form_class,
+        "record_class": record_class,
+        "title": sv.get_class(form_class).title,
+        "fields": _form_fields(sv, builder, form_class, columns),
+    }
+
+
 def _term_page(
     columns: list[dict[str, Any]],
     roles: Mapping[str, list[str]],
@@ -687,7 +712,9 @@ def build_view_spec(schema_path: Path = SCHEMA_PATH) -> dict[str, Any]:
     sv = SchemaView(str(schema_path))
     _check_slot_usage(sv)
     builder = _Builder(sv)
-    root, form_class, history_class, explain_class, vote_class, addition_class = _marked_classes(sv)
+    root, form_class, history_class, explain_class, vote_class, addition_class, profile_class = (
+        _marked_classes(sv)
+    )
 
     keys, tabs, statuses = [], [], []
     for slot in sv.class_induced_slots(root):
@@ -734,6 +761,9 @@ def build_view_spec(schema_path: Path = SCHEMA_PATH) -> dict[str, Any]:
     addition = (
         _addition_spec(sv, builder, addition_class, columns) if addition_class is not None else None
     )
+    profile = (
+        _profile_spec(sv, builder, profile_class, columns) if profile_class is not None else None
+    )
 
     # Overlays: browser subclasses that add display hints to imported classes; the
     # front end shows any instance of the parent as the overlay.
@@ -767,6 +797,7 @@ def build_view_spec(schema_path: Path = SCHEMA_PATH) -> dict[str, Any]:
         "form": form,
         "vote": vote,
         "addition": addition,
+        "profile": profile,
         "history": history_class,
         "history_title": _history_title(sv, history_class),
         "status": statuses[0] if statuses else None,

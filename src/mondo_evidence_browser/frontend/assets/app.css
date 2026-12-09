@@ -807,3 +807,30 @@ td.term-statement { min-width: 16rem; max-width: 32rem; }
 /* A term's Mondo synonyms that no evidence record backs (#23). */
 .mondo-only-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .mondo-only-list li { padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); }
+
+/* A reviewer's profile (#65): the page, and the Mondo term picker for specialties. */
+#profile h1 { margin-bottom: 6px; }
+#profile .about { max-width: 70ch; color: var(--ink-2); }
+form.profile-form { display: grid; gap: 16px; max-width: 640px; margin-top: 16px; }
+form.profile-form .field, form.profile-form fieldset { display: grid; gap: 6px; border: 0; padding: 0; margin: 0; min-width: 0; }
+form.profile-form legend { padding: 0; margin-bottom: 6px; }
+form.profile-form p.muted { font-size: 0.85rem; margin: 0; }
+form.profile-form > .button { justify-self: start; }
+.term-picker { display: grid; gap: 8px; }
+.term-picker input[type=search] { width: 100%; }
+.term-picker ul.picked { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.term-picker ul.picked:empty { display: none; }
+.term-picker ul.picked li {
+  display: inline-flex; align-items: center; gap: 6px; padding: 2px 4px 2px 10px; border-radius: 12px;
+  background: var(--accent-soft); font-size: 0.88rem;
+}
+.term-picker ul.picked code { font-size: 0.8rem; color: var(--muted); }
+.term-picker button.remove { font-size: 1.1rem; line-height: 1; padding: 0 6px; }
+.term-picker ul.term-suggestions { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.term-picker ul.term-suggestions:empty { display: none; }
+.term-picker button.suggestion {
+  width: 100%; text-align: left; background: var(--panel-2); border: 1px solid var(--line);
+  border-radius: var(--radius-sm); padding: 6px 10px; cursor: pointer; font: inherit;
+}
+.term-picker button.suggestion:hover, .term-picker button.suggestion:focus { border-color: var(--accent); }
+.who .profile-link { font-size: 0.88rem; }

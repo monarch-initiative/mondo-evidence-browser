@@ -103,3 +103,17 @@ export async function recentStatuses(config, { fresh = false } = {}) {
 export function forgetRecent() {
   liveCache = null;
 }
+
+// A reviewer's current profile (#65), or null.
+export function getProfile(config, orcid) {
+  return service(config, `/api/profiles/${encodeURIComponent(orcid)}`);
+}
+
+// Save the logged-in reviewer's profile (#65): the profile form's values.
+export function saveProfile(config, user, values) {
+  return service(config, "/api/profile", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${user.token}` },
+    body: JSON.stringify({ values }),
+  });
+}

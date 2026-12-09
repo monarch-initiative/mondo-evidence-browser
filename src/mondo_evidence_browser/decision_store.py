@@ -32,6 +32,7 @@ import jwt
 
 from mondo_evidence_browser.decisions import group_by_record
 from mondo_evidence_browser.lookup import shard_of
+from mondo_evidence_browser.records import PROFILE_FORMAT
 
 API = "https://api.github.com"
 
@@ -78,7 +79,16 @@ def commit_message(decision: Mapping[str, Any]) -> str:
     >>> commit_message({"outcome": "accepted", "packet_id": "pkt_1",
     ...                 "curator": {"orcid": "ORCID:0000-0002-1825-0097"}})
     'Sign-off: accepted on pkt_1 by ORCID:0000-0002-1825-0097'
+
+    A reviewer's profile (#65) is not about a record, so its message names none:
+
+    >>> message = commit_message({"format": PROFILE_FORMAT, "packet_id": "profile:ORCID:1",
+    ...                           "orcid": "ORCID:1"})
+    >>> message, record_of(message)
+    ('Profile of ORCID:1', None)
     """
+    if decision.get("format") == PROFILE_FORMAT:
+        return f"Profile of {decision.get('orcid')}"
     curator = (decision.get("curator") or {}).get("orcid")
     return f"Sign-off: {decision.get('outcome')} on {decision['packet_id']} by {curator}"
 

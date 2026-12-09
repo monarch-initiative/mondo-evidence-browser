@@ -81,6 +81,7 @@ export function renderWho(container, config, el) {
     container.append(
       el("span", { class: "who-name" }, user.name || user.orcid),
       el("a", { class: "orcid", href: `https://orcid.org/${user.orcid}` }, user.orcid),
+      el("a", { class: "profile-link", href: siteUrl("profile.html") }, "Your profile"),
       el("button", { class: "link", type: "button", onclick: logout }, "Log out"),
     );
   } else if (config.orcid) {
