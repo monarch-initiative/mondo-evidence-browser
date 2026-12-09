@@ -277,7 +277,8 @@ def test_the_evidence_reads_as_supported_by_boxes(page: Page, site: Site) -> Non
     page.set_viewport_size({"width": 1300, "height": 900})
     page.goto(f"{site.url}/record.html?id={PACKET}")
     section = page.locator("#record section.evidence")
-    expect(section.locator("h2")).to_have_text("Supported by")
+    # The heading names what is supported: the statement itself (curator note).
+    expect(section.locator("h2")).to_have_text(page.locator("h1").inner_text() + " is supported by")
     boxes = section.locator("section.line")
     expect(boxes).to_have_count(2)
     omim = boxes.filter(has_text="OMIM carries the synonym")

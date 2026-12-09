@@ -23,6 +23,8 @@
 #                                 page, e.g. by a lookup)
 #   browser_status: true          the review status column, updated live from sign-offs
 #   browser_section: "<title>"    a record slot shown as its own panel with that title
+#   browser_section_title: "<t>"  that panel's heading, when it should say more than the
+#                                 title: {statement} is the record's sentence (its heading)
 #   browser_collapsed: "<title>"  a record slot folded under that title (slots sharing a
 #                                 title share one fold)
 #   browser_role: <role>          what a slot means to a renderer or the page: lede (the
@@ -309,6 +311,7 @@ classes:
           browser_role: evidence
           browser_preview: 2
           browser_section: Supported by  # the curators' wording (#6)
+          browser_section_title: "{statement} is supported by"  # what is supported
       has_evidence:
         title: Other evidence
         annotations:
