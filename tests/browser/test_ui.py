@@ -571,6 +571,18 @@ def test_reads_stay_lazy_on_a_large_index(page: Page, big_site: Site) -> None:
     assert read < size * 0.2, f"read {read} of {size} bytes"
 
 
+def test_a_record_page_starts_the_database_while_its_scripts_load(page: Page, site: Site) -> None:
+    """The database engine (a 1.2 MB download) and its worker are asked for from the
+    page's head, not once every script has loaded and the config has been read."""
+    events: list[tuple[str, str]] = []
+    page.on("request", lambda r: events.append(("asked", r.url.rsplit("/", 1)[-1])))
+    page.on("requestfinished", lambda r: events.append(("got", r.url.rsplit("/", 1)[-1])))
+    page.goto(f"{site.url}/record.html?id={PACKET}")
+    expect(page.locator("#record h1")).to_be_visible()
+    for name in ["sql-wasm.wasm", "sqlite.worker.js"]:
+        assert events.index(("asked", name)) < events.index(("got", "record.js")), events
+
+
 def test_the_list_asks_for_its_data_while_its_scripts_load(page: Page, site: Site) -> None:
     """The spec, config and first page are requested from the page's head, once each, not
     after every script has loaded."""
