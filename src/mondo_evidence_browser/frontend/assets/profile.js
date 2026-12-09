@@ -2,7 +2,7 @@
 // the view spec's profile form; each decision the reviewer gives records the profile
 // as it is then.
 
-import { currentUser, login, renderWho } from "./auth.js";
+import { currentUser, login, renderWho, safeBack } from "./auth.js";
 import { loadSite, openDb, readMeta } from "./db.js";
 import { formField, formValues, termPicker } from "./forms.js";
 import { el } from "./render.js";
@@ -52,6 +52,16 @@ async function main() {
     const meta = await readMeta(db);
     const found = await getProfile(config, user.orcid);
     const current = found.ok ? found.body.profile : null;
+    // Sent here by a first login (#65): say why, offer to skip, and go back once saved.
+    const back = safeBack(new URLSearchParams(location.search).get("back"));
+    const welcome = back
+      ? el(
+          "p",
+          { class: "welcome note" },
+          "Welcome. Before you review, say who you are as a reviewer; your reviews are recorded with this profile. ",
+          el("a", { href: back }, "Skip for now"),
+        )
+      : null;
     const message = el("p", { class: "form-message", role: "status" });
     const updated = el("p", { class: "muted updated" }, current ? `Last saved ${current.decided_at}.` : "");
     const node = el(
@@ -77,9 +87,13 @@ async function main() {
       }
       message.textContent = "Profile saved.";
       message.className = "form-message ok";
+      if (back) {
+        location.assign(back);
+        return;
+      }
       updated.textContent = `Last saved ${saved.body.profile.decided_at}.`;
     });
-    root.replaceChildren(el("h1", {}, form.title), about ? el("p", { class: "about" }, about) : null, updated, node);
+    root.replaceChildren(el("h1", {}, form.title), welcome, about ? el("p", { class: "about" }, about) : null, updated, node);
   } catch (error) {
     status.textContent = `Could not load your profile: ${error.message}`;
     status.classList.add("error");
