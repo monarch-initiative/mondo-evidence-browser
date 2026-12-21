@@ -7,8 +7,9 @@
   by rowid), indexed on ``(tab, rank)``.
   Any page of any order is then a range read of one index, whatever its depth, which
   is what keeps 600K+ records lazy over HTTP range requests.
-- ``record_json``: the full record as zlib-compressed JSON, read one at a time for
-  the detail view (the browser inflates it with ``DecompressionStream``).
+- ``record_json``: the full record as zlib-compressed JSON, for the local service. The
+  published copy of the index leaves this table out: the site reads records from small
+  files instead (``record_files.py``).
 - ``search``: a contentless FTS5 table over the spec's search columns, plus hidden
   token columns for the tab and every filter column. A search with filters, and its
   count, is answered by this index alone, without reading the (scattered) rows.

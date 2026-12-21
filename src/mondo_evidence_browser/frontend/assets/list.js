@@ -402,7 +402,7 @@ function renderControls(container, spec, state, meta, go) {
   };
 }
 
-async function togglePreview(dbReady, spec, tr, button, href) {
+async function togglePreview(config, spec, tr, button, href) {
   const key = tr.dataset.key;
   const open = tr.nextElementSibling?.matches(`tr.preview[data-key="${CSS.escape(key)}"]`);
   if (open) {
@@ -414,9 +414,9 @@ async function togglePreview(dbReady, spec, tr, button, href) {
   const previewRow = el("tr", { class: "preview", "data-key": key, id: `preview-${key}` }, cell);
   tr.after(previewRow);
   button.setAttribute("aria-expanded", "true");
-  // Only the expanded record is fetched, one indexed lookup.
-  const record = await getRecord(await dbReady, key);
-  cell.replaceChildren(record ? renderPreview(spec, record, href) : el("p", {}, "Record not found."));
+  // Only the expanded record's file is fetched.
+  const record = await getRecord(config, key);
+  cell.replaceChildren(record ? renderPreview(spec, record, href) : el("p", {}, "This record could not be read. The site may have been updated since this page opened: reload it."));
 }
 
 // The ⓘ on the score column: shows or hides the score guide above the table (#19).
@@ -489,7 +489,7 @@ function quickButtons(spec, row, href) {
 // form's free-text fields, Confirm and Cancel. Sign-offs are permanent, so one click
 // never records one.
 function openQuick(spec, tr, row, option) {
-  const { config, dbReady, table } = quick;
+  const { config, table } = quick;
   const field = quickField(spec);
   const key = row.key;
   tr.parentElement.querySelector(`tr.quick[data-key="${CSS.escape(key)}"]`)?.remove();
@@ -540,7 +540,7 @@ function openQuick(spec, tr, row, option) {
     message.className = "form-message";
     message.textContent = "Saving…";
     const user = currentUser();
-    const record = user ? await getRecord(await dbReady, key) : null;
+    const record = user ? await getRecord(config, key) : null;
     if (!user || !record) {
       message.textContent = user ? "This record is not in the index." : "Your ORCID login has expired; log in again.";
       message.className = "form-message error";
@@ -568,7 +568,7 @@ function openQuick(spec, tr, row, option) {
   });
 }
 
-function renderTable(container, spec, state, rows, go, db) {
+function renderTable(container, spec, state, rows, go, config) {
   const head = el(
     "tr",
     {},
@@ -629,7 +629,7 @@ function renderTable(container, spec, state, rows, go, db) {
     );
     toggle.addEventListener("click", (event) => {
       event.stopPropagation();
-      togglePreview(db, spec, tr, toggle, href);
+      togglePreview(config, spec, tr, toggle, href);
     });
     return tr;
   });
@@ -688,7 +688,7 @@ async function main() {
     const tabs = document.getElementById("tabs");
     const controls = document.getElementById("controls");
     const table = document.getElementById("table");
-    if (config.service && quickField(spec) && currentUser()) quick = { config, dbReady, table };
+    if (config.service && quickField(spec) && currentUser()) quick = { config, table };
     const count = document.getElementById("count");
     const notice = document.getElementById("notice");
     const pager = document.getElementById("pager");
@@ -709,7 +709,7 @@ async function main() {
       count.textContent = `${first.toLocaleString()}–${((state.page - 1) * PAGE_SIZE + rows.length).toLocaleString()} of ${total.toLocaleString()} records`;
       notice.textContent = shown.notice || "";
       notice.hidden = !shown.notice;
-      renderTable(table, spec, shown.state, rows, go, dbReady);
+      renderTable(table, spec, shown.state, rows, go, config);
       renderPager(pager, shown.state, total, rows, go);
       // A search's counts on the tabs and options come after its rows.
       if (state.q && db && meta.fts_tokens) {

@@ -7,7 +7,8 @@ Hugging Face (a dataset for the data).
 ```
 GitHub Pages ─────────────── the site (static), and the data up to ~600K records
      │ reads lazily over HTTP range requests
-Hugging Face dataset ─────── builds/<run>/evidence.<hash>.db, current/lookup/*.json.gz (optional)
+Hugging Face dataset ─────── builds/<run>/evidence.<hash>.db and records.<hash>/*.json.gz,
+     │                       current/lookup/*.json.gz (optional)
      ▲ uploads each build                 │ shards read per sign-off
 GitHub Actions (pages.yaml)          Vercel function (app.py) ── sign-off service (stateless)
      │ reads                              │ commits one file per decision

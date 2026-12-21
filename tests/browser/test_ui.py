@@ -1,5 +1,6 @@
 """Browser smoke tests: the static app renders from the spec, sorts lazily, signs off."""
 
+import gzip
 import json
 import re
 import sqlite3
@@ -571,16 +572,42 @@ def test_reads_stay_lazy_on_a_large_index(page: Page, big_site: Site) -> None:
     assert read < size * 0.2, f"read {read} of {size} bytes"
 
 
-def test_a_record_page_starts_the_database_while_its_scripts_load(page: Page, site: Site) -> None:
-    """The database engine (a 1.2 MB download) and its worker are asked for from the
-    page's head, not once every script has loaded and the config has been read."""
-    events: list[tuple[str, str]] = []
-    page.on("request", lambda r: events.append(("asked", r.url.rsplit("/", 1)[-1])))
-    page.on("requestfinished", lambda r: events.append(("got", r.url.rsplit("/", 1)[-1])))
+def _requests(page: Page) -> list[str]:
+    """The URLs the page asks for from now on."""
+    urls: list[str] = []
+    page.on("request", lambda r: urls.append(r.url))
+    return urls
+
+
+def test_a_record_page_opens_without_the_database(page: Page, site: Site) -> None:
+    """A record is one small file. The database (hundreds of MB, slow to first reach on a
+    static host) and its 1.2 MB engine are not asked for at all."""
+    urls = _requests(page)
     page.goto(f"{site.url}/record.html?id={PACKET}")
     expect(page.locator("#record h1")).to_be_visible()
-    for name in ["sql-wasm.wasm", "sqlite.worker.js"]:
-        assert events.index(("asked", name)) < events.index(("got", "record.js")), events
+    expect(page.locator("#signoff button")).to_be_visible()
+    page.wait_for_load_state("networkidle")
+    assert len([u for u in urls if re.search(r"/records\.[0-9a-f]{12}/", u)]) == 1, urls
+    assert not [u for u in urls if "/evidence." in u or "sql-wasm" in u], urls
+
+
+def test_expanding_a_row_reads_its_record_file(page: Page, site: Site) -> None:
+    _open_list(page, site)
+    urls = _requests(page)
+    page.get_by_role("button", name="Show details").first.click()
+    expect(page.locator("tr.preview td > *").first).not_to_have_text("Loading…")
+    assert len([u for u in urls if re.search(r"/records\.[0-9a-f]{12}/", u)]) == 1, urls
+
+
+def test_a_record_file_the_host_has_unpacked_still_opens(page: Page, site: Site) -> None:
+    """Some hosts serve .gz files with Content-Encoding: gzip, so the browser unpacks them."""
+
+    def unpacked(route: Route) -> None:
+        route.fulfill(status=200, body=gzip.decompress(route.fetch().body()))
+
+    page.route(re.compile(r"/records\.[0-9a-f]{12}/"), unpacked)
+    page.goto(f"{site.url}/record.html?id={PACKET}")
+    expect(page.locator("#record h1")).to_be_visible()
 
 
 def test_the_list_asks_for_its_data_while_its_scripts_load(page: Page, site: Site) -> None:
@@ -758,10 +785,13 @@ def test_data_served_from_another_host(page: Page, external_data_site: Site) -> 
     requests: list[str] = []
     page.on("request", lambda request: requests.append(request.url))
     _open_list(page, site)
+    page.wait_for_function("() => !!window.__meb")  # the list opens the database by itself
     page.goto(f"{site.url}/record.html?id={PACKET}")
     expect(page.locator("h1")).to_have_text(
         "“hyperargininemia” is an exact synonym of arginase deficiency (MONDO:0008814)"
     )
+    record_files = [url for url in requests if "/records." in url]
+    assert record_files and all(not url.startswith(site.url) for url in record_files)
     data_requests = [url for url in requests if "/evidence." in url]
     assert any(re.search(r"/evidence\.[0-9a-f]{12}\.sqlite\.png$", url) for url in data_requests), (
         data_requests

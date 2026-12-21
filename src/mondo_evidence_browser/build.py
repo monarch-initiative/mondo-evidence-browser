@@ -22,9 +22,10 @@ from mondo_evidence_browser.decision_store import DirectoryDecisionStore
 from mondo_evidence_browser.decisions import DecisionLog
 from mondo_evidence_browser.index import EvidenceIndex, build_index
 from mondo_evidence_browser.links import LinksError, load_links
-from mondo_evidence_browser.lookup import LookupWriter
+from mondo_evidence_browser.lookup import SHARD_WIDTH, LookupWriter
 from mondo_evidence_browser.model import statement_key
 from mondo_evidence_browser.mondo import SCOPE_PREDICATES, SCOPES, MondoRelease, normalise_text
+from mondo_evidence_browser.record_files import drop_records, write_record_files
 from mondo_evidence_browser.records import RecordBuilder, resource_names
 from mondo_evidence_browser.score import ScoreMismatch, gauge_bands
 from mondo_evidence_browser.viewspec import SCHEMA_PATH, build_view_spec
@@ -217,13 +218,18 @@ def _file_digest(path: Path) -> str:
 def _publish_db(index_path: Path, data: Path, base_url: str, name: str) -> dict[str, Any]:
     """Copy the index into ``data`` under ``name`` with its content digest, at ``base_url``.
 
+    The full records are left out: they are published as files (``record_files.py``).
+
     Browsers and CDNs cache the database's range reads by URL, so a new build must never
     reuse an old build's URL: a reader would mix pages of both ("database disk image is
     malformed"). Returns the sql.js-httpvfs config.
     """
     data.mkdir(parents=True, exist_ok=True)
-    published = versioned_name(name, _file_digest(index_path))
-    shutil.copy2(index_path, data / published)
+    copy = data / f"{name}.building"
+    shutil.copy2(index_path, copy)
+    drop_records(copy)
+    published = versioned_name(name, _file_digest(copy))
+    os.replace(copy, data / published)
     return {"serverMode": "full", "url": f"{base_url}{published}", "requestChunkSize": 4096}
 
 
@@ -376,6 +382,7 @@ def build(cfg: BuildConfig) -> BuildReport:
     else:
         data_dir, base_url = cfg.site_dir / "data", "data/"
     db_config = _publish_db(cfg.index_path, data_dir, base_url, cfg.db_file)
+    record_files = write_record_files(cfg.index_path, data_dir)
     meta = EvidenceIndex(cfg.index_path).meta()
     lookups.write(
         data_dir / "lookup",
@@ -395,6 +402,8 @@ def build(cfg: BuildConfig) -> BuildReport:
     site_config = {
         "schema_version": spec["schema"]["version"],
         "db": db_config,
+        # The full records; a record's file is named by the first digits of its id's SHA-256.
+        "records": {"url": f"{base_url}{record_files}/", "shard_width": SHARD_WIDTH},
         # "" means the sign-off service serves this site itself (same origin).
         "service": {"url": cfg.service_url.rstrip("/")} if cfg.service_url is not None else None,
         # The newest sign-off in this build; the list asks the service for later ones.
