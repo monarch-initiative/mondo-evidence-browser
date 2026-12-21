@@ -4,7 +4,7 @@
 // sign-off form and history from the form and history classes.
 
 import { currentUser, login, renderWho } from "./auth.js";
-import { currentKey, getRecord, loadSite, openDb, readMeta } from "./db.js";
+import { currentKey, getRecord, lazyIndex, loadSite } from "./db.js";
 import { addSupport, castVote, decisions, getProfile, signOff, withdrawSupport } from "./service.js";
 import { LOOKUPS } from "./lookups.js";
 import { formField, termLabels } from "./forms.js";
@@ -278,7 +278,7 @@ function addSupportForm(spec, config, record, user, onAdded) {
 
 // `live.seen` is the latest decision this page has shown; a sign-off sends it, so the
 // service refuses it if another curator has decided since, and the page shows theirs.
-function renderSignOff(container, spec, config, record, live, loadHistory, terms) {
+function renderSignOff(container, spec, config, record, live, loadHistory, openIndex) {
   container.replaceChildren(el("h2", {}, "Sign-off"));
   if (!spec.form) return;
   if (!config.service) {
@@ -308,7 +308,7 @@ function renderSignOff(container, spec, config, record, live, loadHistory, terms
         `(${at("rule")} ${at("rule_version")}), as ${user.name || user.orcid}. ` +
         "Sign-offs are permanent; a later decision is added on top.",
     ),
-    spec.profile ? profileNote(spec, config, user, terms) : null,
+    spec.profile ? profileNote(spec, config, user, openIndex) : null,
     el("button", { class: "button", type: "submit" }, "Record sign-off"),
     message,
   );
@@ -337,7 +337,7 @@ function renderSignOff(container, spec, config, record, live, loadHistory, terms
 }
 
 // Which reviewer profile (#65) a sign-off will be recorded with, filled in once it is read.
-function profileNote(spec, config, user, { db, meta }) {
+function profileNote(spec, config, user, openIndex) {
   const note = el("p", { class: "profile-note muted" }, "Reading your reviewer profile…");
   (async () => {
     const found = await getProfile(config, user.orcid);
@@ -355,6 +355,7 @@ function profileNote(spec, config, user, { db, meta }) {
       const value = profile[field.name];
       if (isEmpty(value)) continue;
       if (field.lookup === "mondo_terms") {
+        const { db, meta } = await openIndex();
         const labels = await termLabels(db, meta, value);
         parts.push(`${slotTitle(field)}: ${value.map((id) => labels[id] || id).join(", ")}`);
       } else {
@@ -377,11 +378,12 @@ async function main() {
     const { spec, config } = await loadSite();
     renderWho(document.getElementById("who"), config, el);
     const id = new URLSearchParams(location.search).get("id");
-    const db = await openDb(config);
-    // The record first: the index's metadata is needed only when it is not there.
-    const record = id ? await getRecord(db, id) : null;
+    // The record is one small file. The database is opened only for a record that is not
+    // there, or to name a reviewer's specialties.
+    const openIndex = lazyIndex(config);
+    const record = id ? await getRecord(config, id) : null;
     if (!record) {
-      const meta = await readMeta(db);
+      const { db, meta } = await openIndex();
       // A link to an id the record had in an older packet format: go to its record now.
       const key = id ? await currentKey(db, meta, id) : null;
       if (key) {
@@ -421,8 +423,6 @@ async function main() {
       ...folded,
       el("details", { class: "raw-record" }, el("summary", {}, "Raw record"), el("pre", { class: "raw" }, JSON.stringify(record, null, 2))),
     );
-    // Read once the record is on screen: the sign-off form's term labels need it.
-    const meta = await readMeta(db);
     const live = { seen: null };
     // Curators' reviews (#43) and the support they added (#44) follow the sources'
     // boxes, then the form to add support.
@@ -478,7 +478,7 @@ async function main() {
         cell.replaceChildren(renderValue(spec, { ...column, layout: null }, result.body.status));
       }
     }
-    renderSignOff(signoff, spec, config, record, live, loadHistory, { db, meta });
+    renderSignOff(signoff, spec, config, record, live, loadHistory, openIndex);
     const user = currentUser();
     if (evidence && spec.addition && config.service && user) {
       evidence.append(addSupportForm(spec, config, record, user, loadHistory));

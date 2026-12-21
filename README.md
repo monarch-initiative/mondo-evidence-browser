@@ -204,8 +204,11 @@ a local server.
 | Rare filter, sorted by another column (109,541-record index) | 60 KB | 10 |
 | Search a rare word | 244 KB | 53 |
 | Search a common word ("syndrome") | 3.8 MB | 85 |
-| Open a record by link | 52 KB | 10 |
-| Expand a row | 72 KB | 18 |
+
+Opening a record, or expanding a row, does not read the index: it fetches one small file
+of about 11 KB (at 109,541 records) that holds the record and some neighbours. Leaving the
+records out of the published index took it from 358 MB to 96 MB, plus 45 MB of record
+files. The table was measured before that, on an index that still held the records.
 
 The build takes about 4 minutes, and its peak memory stays near 235 MB whatever the
 size. The index grows by about 1.5 KB per record. The service's lookup shards come to
@@ -213,6 +216,9 @@ size. The index grows by about 1.5 KB per record. The service's lookup shards co
 
 What makes this work:
 
+- **Records in their own files.** The full records are published as 4,096 small gzipped
+  files ([`record_files.py`](src/mondo_evidence_browser/record_files.py)), so a record page
+  needs neither the index nor the database engine.
 - **Default order on disk.** Rows are stored in the default order, so a page is a run
   of neighbouring rows.
 - **Indexed sort ranks.** Every sortable column has an indexed rank, so any page of any
@@ -283,6 +289,7 @@ wrong data.
 | How the page looks up a typed id (a PMID's title) | a `browser_lookup` in [`lookups.js`](src/mondo_evidence_browser/frontend/assets/lookups.js), and its name in `LOOKUPS` in [`viewspec.py`](src/mondo_evidence_browser/viewspec.py) | A lookup the browser does not know fails the build |
 | How Mondo terms are picked (a reviewer's specialties) | `browser_lookup: mondo_terms` on a multivalued field; the terms come from the Mondo release the build checks against, in the index ([`index.py`](src/mondo_evidence_browser/index.py)), searched in [`forms.js`](src/mondo_evidence_browser/frontend/assets/forms.js) | `tests/test_build.py` and the profile browser test |
 | How the browser reads the data | [`db.js`](src/mondo_evidence_browser/frontend/assets/db.js) only | The browser smoke tests |
+| How full records are published | [`record_files.py`](src/mondo_evidence_browser/record_files.py), read by `getRecord` in [`db.js`](src/mondo_evidence_browser/frontend/assets/db.js) | The file naming is shared with the lookups (`shard_of` in [`lookup.py`](src/mondo_evidence_browser/lookup.py)) |
 | The index layout (columns, ranks, indexes) | [`index.py`](src/mondo_evidence_browser/index.py), derived from the spec | It writes its naming into the index metadata, which the front end reads |
 
 ## Deploying
@@ -293,7 +300,7 @@ step-by-step setup.
 | Part | Where | Notes |
 |---|---|---|
 | Site | GitHub Pages | Static; content-hashed asset paths, so a redeploy is never served stale |
-| Data (index + lookup shards) | Pages, or a Hugging Face dataset for 600K+ records | Range requests and CORS, uncompressed; pinned per build |
+| Data (index, record files, lookup shards) | Pages, or a Hugging Face dataset for 600K+ records | Range requests and CORS, uncompressed; pinned per build |
 | Sign-off service | A free Vercel function (Hobby plan; `app.py`), deployed from GitHub Actions ([`service.yaml`](.github/workflows/service.yaml)) or by Vercel | Stateless: per-record lookup shards, decisions committed to GitHub |
 | Decisions | A GitHub repository, one file per decision | Append-only, versioned; the build reads it for review statuses |
 | Builds | GitHub Actions ([`pages.yaml`](.github/workflows/pages.yaml)) | On pushes to main, weekly, and on demand |

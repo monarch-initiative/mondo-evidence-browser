@@ -48,6 +48,15 @@ export async function openDb(config) {
   return handle;
 }
 
+// The database and its metadata, opened the first time something asks for them.
+export function lazyIndex(config) {
+  let opened = null;
+  return () => {
+    opened ??= openDb(config).then(async (db) => ({ db, meta: await readMeta(db) }));
+    return opened;
+  };
+}
+
 export async function readMeta(db) {
   const rows = await db.query("SELECT key, value FROM meta");
   return Object.fromEntries(rows.map((r) => [r.key, JSON.parse(r.value)]));
@@ -58,18 +67,25 @@ export function ident(name) {
   return '"' + String(name).replaceAll('"', '""') + '"';
 }
 
-// Records are stored as zlib-compressed JSON.
-export async function inflateJSON(bytes) {
-  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate"));
-  return JSON.parse(await new Response(stream).text());
+// The file (of config.records) that holds a record: named by the first hex digits of its
+// id's SHA-256, as the build's shard_of (lookup.py) does.
+async function recordFileUrl({ url, shard_width: width }, key) {
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key)));
+  const hex = Array.from(hash, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  return siteUrl(`${url}${hex.slice(0, width)}.json.gz`);
 }
 
-export async function getRecord(db, key) {
-  const rows = await db.query(
-    "SELECT j.json AS json FROM records r JOIN record_json j ON j.rowid = r.rowid WHERE r.key = ?",
-    [key],
-  );
-  return rows.length ? inflateJSON(rows[0].json) : null;
+// One full record, from its small file, without the database; null if there is none.
+export async function getRecord(config, key) {
+  const response = await fetch(await recordFileUrl(config.records, key));
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error(`the record's file: HTTP ${response.status}`);
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  // A host may already have unpacked a .gz file on the way (Content-Encoding).
+  const packed = bytes[0] === 0x1f && bytes[1] === 0x8b;
+  const body = new Blob([bytes]).stream();
+  const text = await new Response(packed ? body.pipeThrough(new DecompressionStream("gzip")) : body).text();
+  return JSON.parse(text)[key] ?? null;
 }
 
 // The record that has an earlier record id's statement now (records renamed when the
