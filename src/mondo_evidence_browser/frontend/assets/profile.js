@@ -5,7 +5,7 @@
 import { currentUser, login, renderWho, safeBack } from "./auth.js";
 import { loadSite, openDb, readMeta } from "./db.js";
 import { formField, formValues, termPicker } from "./forms.js";
-import { el } from "./render.js";
+import { el, readableTime } from "./render.js";
 import { getProfile, saveProfile } from "./service.js";
 
 // Show a saved profile in the form: check its option, or fill its text.
@@ -63,7 +63,7 @@ async function main() {
         )
       : null;
     const message = el("p", { class: "form-message", role: "status" });
-    const updated = el("p", { class: "muted updated" }, current ? `Last saved ${current.decided_at}.` : "");
+    const updated = el("p", { class: "muted updated" }, current ? `Last saved ${readableTime(current.decided_at)}.` : "");
     const node = el(
       "form",
       { class: "profile-form" },
@@ -91,9 +91,11 @@ async function main() {
         location.assign(back);
         return;
       }
-      updated.textContent = `Last saved ${saved.body.profile.decided_at}.`;
+      updated.textContent = `Last saved ${readableTime(saved.body.profile.decided_at)}.`;
     });
-    root.replaceChildren(el("h1", {}, form.title), welcome, about ? el("p", { class: "about" }, about) : null, updated, node);
+    // replaceChildren would write a missing part out as the text "null": leave it out.
+    const parts = [el("h1", {}, form.title), welcome, about ? el("p", { class: "about" }, about) : null, updated, node];
+    root.replaceChildren(...parts.filter(Boolean));
   } catch (error) {
     status.textContent = `Could not load your profile: ${error.message}`;
     status.classList.add("error");

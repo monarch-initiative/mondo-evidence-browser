@@ -1789,6 +1789,13 @@ def test_a_reviewer_keeps_a_profile_that_their_reviews_are_recorded_with(
     # Kept: the page shows it again, and the sign-off panel says it.
     page.reload()
     expect(form.get_by_label("Clinician", exact=True)).to_be_checked()
+    # Opened directly (no page to go back to), it has no welcome, nor a stray "null".
+    expect(page.locator("#profile .welcome")).to_have_count(0)
+    expect(page.locator("#profile")).not_to_contain_text("null")
+    # When it was saved, in words.
+    expect(page.locator("#profile .updated")).to_have_text(
+        re.compile(r"^Last saved \d{1,2} \w{3} \d{4}, \d\d:\d\d UTC\.$")
+    )
     expect(picker.locator(".picked li")).to_have_count(1)
     expect(picker.locator(".picked")).to_contain_text("arginase deficiency")
     page.goto(f"{site.url}/record.html?id={PACKET_Q}")
